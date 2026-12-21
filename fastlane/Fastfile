@@ -1,0 +1,270 @@
+default_platform(:ios)
+
+opt_out_usage
+
+BUNDLE_ID_PATTERN = /\A[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9-]*)+\z/
+TEAM_ID_PATTERN = /\A[A-Z0-9]{10}\z/
+VERSION_PATTERN = /\A\d+\.\d+\.\d+\z/
+BUILD_PATTERN = /\A[1-9]\d*\z/
+GIT_URL_PATTERN = %r{\Ahttps://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?\z}
+
+platform :ios do
+  before_all do |lane|
+    ENV["FASTLANE_SKIP_UPDATE_CHECK"] ||= "1"
+    ENV["FASTLANE_HIDE_CHANGELOG"] ||= "1"
+    ENV["FASTLANE_DISABLE_ANIMATION"] ||= "1"
+
+    case lane
+    when :beta, :certs
+      write_identity_xcconfig(include_team: true)
+    else
+      write_identity_xcconfig(include_team: false)
+    end
+    regenerate_project
+  end
+
+  desc "Build the app and run unit and UI tests on the iOS simulator"
+  lane :test do
+    device = ENV.fetch("SIMULATOR_DEVICE", "iPhone 17").strip
+    os_version = ENV.fetch("SIMULATOR_OS", "26.5").strip
+    UI.user_error!("SIMULATOR_DEVICE contains unsupported characters") unless device.match?(/\A[A-Za-z0-9 .()-]+\z/)
+    UI.user_error!("SIMULATOR_OS contains unsupported characters") unless os_version.match?(/\A\d+(?:\.\d+){0,2}\z/)
+
+    scan(
+      project: repo_path("GameStarter.xcodeproj"),
+      scheme: "GameStarter",
+      configuration: "Debug",
+      device: "#{device} (#{os_version})",
+      ensure_devices_found: true,
+      clean: false,
+      code_coverage: true,
+      result_bundle: true,
+      result_bundle_path: repo_path("build", "test-results", "GameStarter.xcresult"),
+      output_directory: repo_path("build", "test-results"),
+      buildlog_path: repo_path("build", "logs"),
+      derived_data_path: repo_path("DerivedData"),
+      number_of_retries: 1,
+      xcargs: "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO"
+    )
+  end
+
+  desc "Read-only sign, archive, and upload a build to TestFlight"
+  lane :beta do
+    require_env!("APPLE_TEAM_ID", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8", "MATCH_PASSWORD", "BUILD_NUMBER")
+    require_env!("MATCH_GIT_BASIC_AUTHORIZATION") if ci?
+    api_key = asc_api_key
+
+    with_ci_keychain do
+      UI.message("Fetching the App Store certificate in read-only mode")
+      sync_signing(readonly: true, api_key: api_key)
+      build_release
+      # No changelog: with one set, pilot waits for the build to appear
+      # and skip_waiting_for_build_processing no longer returns after the upload.
+      upload_to_testflight(
+        api_key: api_key,
+        skip_waiting_for_build_processing: true,
+        skip_submission: true,
+        distribute_external: false
+      )
+    end
+    UI.success("Uploaded #{bundle_id} #{marketing_version} (#{build_number}) to TestFlight")
+  end
+
+  desc "Create the App Store certificate and profile in the private match repo"
+  lane :certs do
+    require_env!("APPLE_TEAM_ID", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8", "MATCH_PASSWORD")
+    require_env!("MATCH_GIT_BASIC_AUTHORIZATION") if ci?
+    api_key = asc_api_key
+
+    # setup_ci forces match into read-only mode, so the keychain is created here instead.
+    ENV.delete("MATCH_READONLY")
+    with_ci_keychain do
+      UI.message("Creating or updating the App Store certificate and profile")
+      sync_signing(readonly: false, api_key: api_key)
+    end
+    UI.success("Match repo updated for #{bundle_id}")
+  end
+end
+
+def ci?
+  ENV["CI"].to_s == "true" || ENV["GITHUB_ACTIONS"].to_s == "true"
+end
+
+def require_env!(*names)
+  missing = names.select { |name| ENV[name].to_s.strip.empty? }
+  UI.user_error!("Missing required environment: #{missing.join(', ')}") unless missing.empty?
+end
+
+def bundle_id
+  value = ENV["BUNDLE_ID"].to_s.strip
+  value = "com.eladab.pipelinestarter" if value.empty?
+  UI.user_error!("BUNDLE_ID is not a reverse-DNS identifier") unless value.match?(BUNDLE_ID_PATTERN)
+  value
+end
+
+def team_id
+  value = ENV["APPLE_TEAM_ID"].to_s.strip
+  UI.user_error!("APPLE_TEAM_ID must be the 10-character Apple Team ID") unless value.match?(TEAM_ID_PATTERN)
+  value
+end
+
+def match_git_url
+  value = ENV["MATCH_GIT_URL"].to_s.strip
+  value = "https://github.com/eladab/ios-certificates" if value.empty?
+  UI.user_error!("MATCH_GIT_URL must be an https://github.com repository URL") unless value.match?(GIT_URL_PATTERN)
+  value
+end
+
+def marketing_version
+  # Accept "v0.1.0" from a tag or a workflow input; App Store Connect wants "0.1.0".
+  explicit = ENV["MARKETING_VERSION"].to_s.strip.delete_prefix("v")
+  value = explicit
+  if value.empty?
+    ref = ENV["GITHUB_REF_NAME"].to_s.strip
+    value = ref.delete_prefix("v").split(/[-+]/, 2).first if ref.match?(/\Av\d+\.\d+\.\d+/)
+  end
+  value = "0.1.0" if value.nil? || value.empty?
+  UI.user_error!("Marketing version must look like 0.1.0") unless value.match?(VERSION_PATTERN)
+  value
+end
+
+def build_number
+  value = ENV["BUILD_NUMBER"].to_s.strip
+  UI.user_error!("BUILD_NUMBER must be a positive integer") unless value.match?(BUILD_PATTERN)
+  value
+end
+
+def asc_api_key
+  require_env!("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8")
+  key_id = ENV["ASC_KEY_ID"].strip
+  issuer_id = ENV["ASC_ISSUER_ID"].strip
+  encoded_key = ENV["ASC_KEY_P8"].strip
+  UI.user_error!("ASC_KEY_ID should be the key id from App Store Connect") unless key_id.match?(/\A[A-Za-z0-9]{8,32}\z/)
+  UI.user_error!("ASC_ISSUER_ID should be the issuer UUID") unless issuer_id.match?(/\A[0-9a-fA-F-]{32,36}\z/)
+  UI.user_error!("ASC_KEY_P8 should be the base64-encoded .p8 file") unless encoded_key.match?(%r{\A[A-Za-z0-9+/=\r\n]+\z}) && encoded_key.length > 40
+
+  app_store_connect_api_key(
+    key_id: key_id,
+    issuer_id: issuer_id,
+    key_content: encoded_key,
+    is_key_content_base64: true,
+    duration: 1200,
+    in_house: false
+  )
+end
+
+# Fastlane runs the lane with the working directory set to fastlane/.
+# `sh` stays there. scan and gym chdir to the parent themselves.
+# Absolute paths keep test, beta, and certs pointed at the repository.
+def repo_root
+  File.expand_path("..", __dir__)
+end
+
+def repo_path(*parts)
+  File.join(repo_root, *parts)
+end
+
+def write_identity_xcconfig(include_team:)
+  lines = ["APP_BUNDLE_IDENTIFIER = #{bundle_id}"]
+  lines << "DEVELOPMENT_TEAM = #{team_id}" if include_team
+  path = repo_path("Config", "Signing.xcconfig")
+  File.write(path, "#{lines.join("\n")}\n", perm: 0o600)
+  UI.message("Wrote #{path}")
+end
+
+def regenerate_project
+  UI.user_error!("xcodegen is not on PATH. Run scripts/install-xcodegen.sh") unless system("command", "-v", "xcodegen", out: File::NULL, err: File::NULL)
+  root = repo_root
+  spec = repo_path("project.yml")
+  sh("xcodegen", "generate", "--spec", spec, "--project", root, chdir: root)
+end
+
+def sync_signing(readonly:, api_key:)
+  # Pass readonly on the action so it wins over Matchfile and any CI default.
+  ENV["MATCH_READONLY"] = readonly ? "true" : "false"
+  options = {
+    type: "appstore",
+    readonly: readonly,
+    app_identifier: bundle_id,
+    git_url: match_git_url,
+    api_key: api_key,
+    generate_apple_certs: !readonly,
+    force: false,
+    # The certs lane committed the distribution cert on this branch.
+    git_branch: "master"
+  }
+  keychain_name = ENV["MATCH_KEYCHAIN_NAME"].to_s.strip
+  unless keychain_name.empty?
+    options[:keychain_name] = keychain_name
+    options[:keychain_password] = ENV["MATCH_KEYCHAIN_PASSWORD"].to_s
+  end
+  match(options)
+end
+
+def with_ci_keychain
+  unless ci?
+    yield
+    return
+  end
+
+  name = ENV["MATCH_KEYCHAIN_NAME"].to_s.strip
+  name = "ci-signing" if name.empty?
+  password = ENV["MATCH_KEYCHAIN_PASSWORD"].to_s.strip
+  if password.empty?
+    password = SecureRandom.hex(32)
+    ENV["MATCH_KEYCHAIN_PASSWORD"] = password
+  end
+  ENV["MATCH_KEYCHAIN_NAME"] = name
+
+  create_keychain(
+    name: name,
+    password: password,
+    default_keychain: true,
+    unlock: true,
+    timeout: 3600,
+    lock_when_sleeps: true,
+    add_to_search_list: true,
+    require_create: true
+  )
+
+  begin
+    yield
+  ensure
+    delete_keychain(name: name)
+  end
+end
+
+def build_release
+  id = bundle_id
+  profile = "match AppStore #{id}"
+  xcargs = [
+    "APP_BUNDLE_IDENTIFIER=#{id}",
+    "PRODUCT_BUNDLE_IDENTIFIER=#{id}",
+    "DEVELOPMENT_TEAM=#{team_id}",
+    "MARKETING_VERSION=#{marketing_version}",
+    "CURRENT_PROJECT_VERSION=#{build_number}",
+    "CODE_SIGN_STYLE=Manual",
+    "CODE_SIGN_IDENTITY='Apple Distribution'",
+    "PROVISIONING_PROFILE_SPECIFIER='#{profile}'"
+  ].join(" ")
+
+  build_app(
+    project: repo_path("GameStarter.xcodeproj"),
+    scheme: "GameStarter",
+    configuration: "Release",
+    clean: true,
+    derived_data_path: repo_path("DerivedData"),
+    output_directory: repo_path("build"),
+    output_name: "GameStarter.ipa",
+    export_method: "app-store-connect",
+    export_team_id: team_id,
+    export_options: {
+      signingStyle: "manual",
+      teamID: team_id,
+      provisioningProfiles: {
+        id => profile
+      }
+    },
+    xcargs: xcargs
+  )
+end

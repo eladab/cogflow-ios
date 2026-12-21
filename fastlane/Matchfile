@@ -1,0 +1,9 @@
+# Encrypted certificates live in a separate private git repository.
+# CI authenticates with MATCH_GIT_BASIC_AUTHORIZATION (base64 of user:token).
+git_url(ENV.fetch("MATCH_GIT_URL", "https://github.com/eladab/ios-certificates"))
+storage_mode("git")
+type("appstore")
+app_identifier([ENV.fetch("BUNDLE_ID", "com.eladab.pipelinestarter")])
+
+# A bare `fastlane match` stays read-only. The certs lane passes readonly: false.
+readonly(true)

@@ -1,0 +1,5 @@
+# Identity comes from the environment. Defaults match Config/Shared.xcconfig.
+app_identifier(ENV.fetch("BUNDLE_ID", "com.eladab.pipelinestarter"))
+
+team = ENV["APPLE_TEAM_ID"].to_s.strip
+team_id(team) unless team.empty?

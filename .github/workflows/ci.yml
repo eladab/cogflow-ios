@@ -1,0 +1,111 @@
+name: CI
+
+# Toolchain pin. runs-on cannot read env, so the job label repeats MACOS_RUNNER
+# and the first step fails if the two drift.
+env:
+  MACOS_RUNNER: macos-26
+  XCODE_VERSION: "26.6"
+  XCODEGEN_VERSION: "2.49.1"
+  SIMULATOR_DEVICE: iPhone 17
+  SIMULATOR_OS: "26.5"
+  BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.eladab.pipelinestarter' }}
+  FASTLANE_SKIP_UPDATE_CHECK: "1"
+  FASTLANE_HIDE_CHANGELOG: "1"
+  FASTLANE_DISABLE_ANIMATION: "1"
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+# No signing secrets are referenced. Fork pull requests cannot read secrets,
+# and this workflow does not ask for any.
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check the toolchain pin
+        run: |
+          set -euo pipefail
+          if [[ "${MACOS_RUNNER}" != "macos-26" ]]; then
+            printf 'MACOS_RUNNER=%s does not match runs-on macos-26\n' "${MACOS_RUNNER}" >&2
+            exit 1
+          fi
+          printf 'Runner %s, Xcode %s, simulator %s (%s)\n' \
+            "${MACOS_RUNNER}" "${XCODE_VERSION}" "${SIMULATOR_DEVICE}" "${SIMULATOR_OS}"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          bundler-cache: true
+
+      - name: Cache Swift packages and DerivedData
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            DerivedData
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: ${{ runner.os }}-xcode-${{ env.XCODE_VERSION }}-${{ hashFiles('Packages/**/Package.swift', '**/*.swift', 'project.yml', 'Config/*.xcconfig', 'Gemfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-xcode-${{ env.XCODE_VERSION }}-
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          bash scripts/install-xcodegen.sh
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Show the selected simulator
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available | grep -F "iPhone 17" || true
+
+      - name: Test
+        run: bundle exec fastlane test
+
+      - name: Summarize test results
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p build/test-results
+          bundle="$(find build/test-results -name '*.xcresult' -print -quit || true)"
+          if [[ -n "${bundle}" ]]; then
+            xcrun xcresulttool get test-results summary --path "${bundle}" > build/test-results/summary.txt || true
+          fi
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ github.run_id }}
+          path: |
+            build/test-results
+            build/logs
+          if-no-files-found: warn
+          retention-days: 14

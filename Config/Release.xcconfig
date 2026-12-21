@@ -1,0 +1,16 @@
+#include "Shared.xcconfig"
+#include? "Signing.xcconfig"
+
+// App Store distribution. fastlane match installs the profile named
+// "match AppStore <bundle id>" into the CI keychain before archive.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Apple Distribution
+CODE_SIGNING_ALLOWED = YES
+CODE_SIGNING_REQUIRED = YES
+PROVISIONING_PROFILE_SPECIFIER = match AppStore $(APP_BUNDLE_IDENTIFIER)
+
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+SWIFT_COMPILATION_MODE = wholemodule
+SWIFT_OPTIMIZATION_LEVEL = -O
+VALIDATE_PRODUCT = YES
+COPY_PHASE_STRIP = NO

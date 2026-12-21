@@ -1,0 +1,15 @@
+# Copy the values you need into your shell. fastlane does not load this file.
+# Do not create fastlane/.env inside the repo with real secrets.
+
+BUNDLE_ID=com.eladab.pipelinestarter
+MATCH_GIT_URL=https://github.com/eladab/ios-certificates
+APPLE_TEAM_ID=
+ASC_KEY_ID=
+ASC_ISSUER_ID=
+ASC_KEY_P8=
+MATCH_PASSWORD=
+MATCH_GIT_BASIC_AUTHORIZATION=
+BUILD_NUMBER=1
+MARKETING_VERSION=0.1.0
+SIMULATOR_DEVICE=iPhone 17
+SIMULATOR_OS=26.5

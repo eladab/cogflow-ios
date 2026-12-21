@@ -1,0 +1,49 @@
+# XcodeGen output. Regenerate with `xcodegen generate`.
+*.xcodeproj/
+*.xcworkspace/
+
+# Xcode build products
+DerivedData/
+build/
+*.xcresult
+*.ipa
+*.dSYM
+*.dSYM.zip
+xcuserdata/
+*.xcuserstate
+*.moved-aside
+
+# Signing material. Never commit certificates, keys, or the generated identity file.
+Config/Signing.xcconfig
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.certSigningRequest
+AuthKey_*
+
+# Ruby / fastlane
+vendor/
+.bundle/
+fastlane/README.md
+fastlane/report.xml
+fastlane/test_output/
+fastlane/Preview.html
+fastlane/screenshots/
+.env
+.env.*
+fastlane/.env
+fastlane/.env.*
+
+# Swift Package Manager
+.build/
+.swiftpm/
+**/.build/
+
+# Editors and OS
+.DS_Store
+*.swp
+.idea/
+__pycache__/
+*.pyc

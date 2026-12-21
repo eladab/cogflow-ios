@@ -1,0 +1,124 @@
+name: TestFlight
+
+# Toolchain pin. runs-on cannot read env, so the job label repeats MACOS_RUNNER
+# and the first step fails if the two drift.
+#
+# Do not add pull_request or pull_request_target. A pull request can run
+# untrusted code, and pull_request_target would hand that code this repo's secrets.
+env:
+  MACOS_RUNNER: macos-26
+  XCODE_VERSION: "26.6"
+  XCODEGEN_VERSION: "2.49.1"
+  BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.eladab.pipelinestarter' }}
+  MATCH_GIT_URL: ${{ vars.MATCH_GIT_URL || 'https://github.com/eladab/ios-certificates' }}
+  FASTLANE_SKIP_UPDATE_CHECK: "1"
+  FASTLANE_HIDE_CHANGELOG: "1"
+  FASTLANE_DISABLE_ANIMATION: "1"
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: Lane to run
+        type: choice
+        options:
+          - beta
+          - certs
+        default: beta
+      marketing_version:
+        description: Marketing version when this is not a v* tag, for example 0.1.0
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ github.repository }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ship:
+    name: Sign and ship
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      LANE: ${{ github.event_name == 'push' && 'beta' || inputs.lane }}
+      # Tag pushes leave this empty. The Fastfile reads GITHUB_REF_NAME (v0.1.0)
+      # and strips the leading v. A raw ref here fails the version check.
+      MARKETING_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.marketing_version || '' }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+    steps:
+      - name: Check the toolchain pin
+        run: |
+          set -euo pipefail
+          if [[ "${MACOS_RUNNER}" != "macos-26" ]]; then
+            printf 'MACOS_RUNNER=%s does not match runs-on macos-26\n' "${MACOS_RUNNER}" >&2
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Reject tags that are not on main
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/main
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          bundler-cache: true
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          bash scripts/install-xcodegen.sh
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Create an ephemeral keychain password
+        run: |
+          set -euo pipefail
+          password="$(openssl rand -base64 32 | tr -d '\n')"
+          echo "::add-mask::${password}"
+          printf 'MATCH_KEYCHAIN_PASSWORD=%s\n' "${password}" >> "${GITHUB_ENV}"
+
+      - name: Run the selected lane
+        run: |
+          set -euo pipefail
+          case "${LANE}" in
+            beta|certs) ;;
+            *)
+              printf 'Refusing lane\n' >&2
+              exit 1
+              ;;
+          esac
+          bundle exec fastlane "${LANE}"
