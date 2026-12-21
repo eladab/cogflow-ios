@@ -31,15 +31,15 @@ platform :ios do
     UI.user_error!("SIMULATOR_OS contains unsupported characters") unless os_version.match?(/\A\d+(?:\.\d+){0,2}\z/)
 
     scan(
-      project: repo_path("GameStarter.xcodeproj"),
-      scheme: "GameStarter",
+      project: repo_path("Cogflow.xcodeproj"),
+      scheme: "Cogflow",
       configuration: "Debug",
       device: "#{device} (#{os_version})",
       ensure_devices_found: true,
       clean: false,
       code_coverage: true,
       result_bundle: true,
-      result_bundle_path: repo_path("build", "test-results", "GameStarter.xcresult"),
+      result_bundle_path: repo_path("build", "test-results", "Cogflow.xcresult"),
       output_directory: repo_path("build", "test-results"),
       buildlog_path: repo_path("build", "logs"),
       derived_data_path: repo_path("DerivedData"),
@@ -97,7 +97,7 @@ end
 
 def bundle_id
   value = ENV["BUNDLE_ID"].to_s.strip
-  value = "com.eladab.pipelinestarter" if value.empty?
+  value = "com.eladab.cogflow" if value.empty?
   UI.user_error!("BUNDLE_ID is not a reverse-DNS identifier") unless value.match?(BUNDLE_ID_PATTERN)
   value
 end
@@ -249,13 +249,13 @@ def build_release
   ].join(" ")
 
   build_app(
-    project: repo_path("GameStarter.xcodeproj"),
-    scheme: "GameStarter",
+    project: repo_path("Cogflow.xcodeproj"),
+    scheme: "Cogflow",
     configuration: "Release",
     clean: true,
     derived_data_path: repo_path("DerivedData"),
     output_directory: repo_path("build"),
-    output_name: "GameStarter.ipa",
+    output_name: "Cogflow.ipa",
     export_method: "app-store-connect",
     export_team_id: team_id,
     export_options: {

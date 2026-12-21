@@ -1,7 +1,7 @@
 # Copy the values you need into your shell. fastlane does not load this file.
 # Do not create fastlane/.env inside the repo with real secrets.
 
-BUNDLE_ID=com.eladab.pipelinestarter
+BUNDLE_ID=com.eladab.cogflow
 MATCH_GIT_URL=https://github.com/eladab/ios-certificates
 APPLE_TEAM_ID=
 ASC_KEY_ID=

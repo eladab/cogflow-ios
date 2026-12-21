@@ -1,4 +1,4 @@
-name: GameStarter
+name: Cogflow
 options:
   createIntermediateGroups: true
   deploymentTarget:
@@ -21,21 +21,21 @@ settings:
     SWIFT_VERSION: "5.0"
     ENABLE_USER_SCRIPT_SANDBOXING: "YES"
 targets:
-  GameStarter:
+  Cogflow:
     type: application
     platform: iOS
     deploymentTarget: "17.0"
     sources:
-      - path: GameStarter
+      - path: Cogflow
     dependencies:
       - package: GameCore
         product: GameCore
     settings:
       base:
-        PRODUCT_NAME: GameStarter
+        PRODUCT_NAME: Cogflow
         PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_IDENTIFIER)"
         GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_KEY_CFBundleDisplayName: Orbit
+        INFOPLIST_KEY_CFBundleDisplayName: Cogflow
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.games
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
@@ -44,14 +44,13 @@ targets:
         INFOPLIST_KEY_UIStatusBarHidden: "YES"
         INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance: "NO"
         INFOPLIST_KEY_UIRequiresFullScreen: "YES"
-        # Orientations. This is the place to lock the game.
-        # iPhone: portrait and both landscapes. iPad adds upside down.
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        # Portrait factory floor. This is the place to lock the game.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: "YES"
-  GameStarterTests:
+  CogflowTests:
     type: bundle.unit-test
     platform: iOS
     deploymentTarget: "17.0"
@@ -59,46 +58,46 @@ targets:
     sources:
       - path: Packages/GameCore/Tests/GameCoreTests
     dependencies:
-      - target: GameStarter
+      - target: Cogflow
       - package: GameCore
         product: GameCore
     settings:
       base:
-        PRODUCT_NAME: GameStarterTests
+        PRODUCT_NAME: CogflowTests
         PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_IDENTIFIER).tests"
         GENERATE_INFOPLIST_FILE: "YES"
-  GameStarterUITests:
+  CogflowUITests:
     type: bundle.ui-testing
     platform: iOS
     deploymentTarget: "17.0"
     sources:
-      - path: GameStarterUITests
+      - path: CogflowUITests
     dependencies:
-      - target: GameStarter
+      - target: Cogflow
     settings:
       base:
-        PRODUCT_NAME: GameStarterUITests
+        PRODUCT_NAME: CogflowUITests
         PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_IDENTIFIER).uitests"
         GENERATE_INFOPLIST_FILE: "YES"
 schemes:
-  GameStarter:
+  Cogflow:
     build:
       targets:
-        GameStarter: all
-        GameStarterTests: [test]
-        GameStarterUITests: [test]
+        Cogflow: all
+        CogflowTests: [test]
+        CogflowUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
       gatherCoverageData: true
       coverageTargets:
-        - GameStarter
+        - Cogflow
       language: en
       region: US
       targets:
-        - GameStarterTests
-        - name: GameStarterUITests
+        - CogflowTests
+        - name: CogflowUITests
           parallelizable: false
           randomExecutionOrder: false
     analyze:

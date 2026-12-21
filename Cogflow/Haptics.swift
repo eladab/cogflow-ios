@@ -1,9 +1,8 @@
 import UIKit
 
 /// Optional taps. The About sheet writes `storageKey` in `UserDefaults.standard`.
-/// The simulator and a disabled toggle both stay quiet.
 enum Haptics {
-    static let storageKey = "orbit.hapticsEnabled"
+    static let storageKey = "cogflow.hapticsEnabled"
 
     static var isEnabled: Bool {
         get {
@@ -15,18 +14,23 @@ enum Haptics {
         }
     }
 
-    static func flip() {
+    static func snap() {
+        guard isEnabled else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.8)
+    }
+
+    static func rotate() {
         guard isEnabled else { return }
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
-    static func collect() {
+    static func switchOn() {
         guard isEnabled else { return }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: 0.9)
     }
 
-    static func crash() {
+    static func clear() {
         guard isEnabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 }

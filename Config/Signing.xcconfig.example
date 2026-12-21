@@ -1,5 +1,5 @@
 // Optional local override. Copy to Config/Signing.xcconfig (gitignored).
 // fastlane writes this file from BUNDLE_ID and APPLE_TEAM_ID before it builds.
 //
-// APP_BUNDLE_IDENTIFIER = com.eladab.pipelinestarter
+// APP_BUNDLE_IDENTIFIER = com.eladab.cogflow
 // DEVELOPMENT_TEAM = YOUR_TEAM_ID

@@ -2,15 +2,15 @@ import SwiftUI
 import UIKit
 
 @main
-struct GameStarterApp: App {
+struct CogflowApp: App {
     @State private var model: GameModel
 
     init() {
         if ProcessInfo.processInfo.arguments.contains("-UITesting") {
             UIView.setAnimationsEnabled(false)
         }
-        let ink = UIColor(red: 0.043, green: 0.063, blue: 0.125, alpha: 1)
-        UIWindow.appearance().backgroundColor = ink
+        let slate = UIColor(red: 0.10, green: 0.11, blue: 0.13, alpha: 1)
+        UIWindow.appearance().backgroundColor = slate
         _model = State(initialValue: GameModel(defaults: AppDefaults.current))
     }
 
@@ -22,7 +22,7 @@ struct GameStarterApp: App {
 }
 
 enum AppDefaults {
-    static let uiTestSuite = "orbit.uitests"
+    static let uiTestSuite = "cogflow.uitests"
 
     static var current: UserDefaults {
         let arguments = ProcessInfo.processInfo.arguments

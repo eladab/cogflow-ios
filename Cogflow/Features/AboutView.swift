@@ -13,8 +13,8 @@ struct AboutView: View {
                     identityRow("Bundle ID", value: AppIdentity.bundleIdentifier, identifier: "about-bundle-id")
                 }
 
-                Section("Orbit") {
-                    Text("Catch sparks and dodge cinders while you orbit the core. Replace GameCore to change the rules, and GameScene to change how they look.")
+                Section("Cogflow") {
+                    Text("Build a brass machine that pours, splits, and sorts marbles. Hold every bin in the green band to clear the floor.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -59,8 +59,4 @@ struct AboutView: View {
         }
         .padding(.vertical, 2)
     }
-}
-
-#Preview("About") {
-    AboutView()
 }

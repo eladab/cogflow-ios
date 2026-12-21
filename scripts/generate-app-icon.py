@@ -15,48 +15,29 @@ def pixel(x: int, y: int) -> tuple[int, int, int]:
     dx = x - cx
     dy = y - cy
     dist = math.hypot(dx, dy)
-    ink = blend((26, 37, 61), (8, 12, 28), min(1.0, dist / (SIZE * 0.72)))
+    slate = blend((28, 32, 38), (12, 14, 18), min(1.0, dist / (SIZE * 0.72)))
 
-    if inside_craft(dx, dy):
-        return (126, 224, 198)
+    if in_cog(dx, dy, SIZE * 0.34, SIZE * 0.22, 10):
+        highlight = max(0.0, 1 - dist / (SIZE * 0.34))
+        return blend((168, 112, 48), (236, 196, 108), highlight * 0.7)
 
-    core = SIZE * 0.085
-    if dist <= core:
-        highlight = max(0.0, 1 - dist / core)
-        return blend((242, 193, 78), (255, 244, 214), highlight * 0.85)
+    marble = math.hypot(dx - SIZE * 0.18, dy + SIZE * 0.16)
+    if marble <= SIZE * 0.07:
+        shine = max(0.0, 1 - marble / (SIZE * 0.07))
+        return blend((196, 200, 206), (255, 255, 255), shine * 0.8)
 
-    ring = abs(dist - SIZE * 0.30)
-    if ring < SIZE * 0.016:
-        edge = 1 - ring / (SIZE * 0.016)
-        return blend(ink, (126, 224, 198), edge)
-
-    return ink
+    return slate
 
 
-def inside_craft(dx: float, dy: float) -> bool:
-    # A small chevron sitting on the top of the ring. Image y grows downward,
-    # so "up" is negative dy.
-    radius = SIZE * 0.30
-    local_x = dx
-    local_y = dy + radius
-    nose = (0.0, -SIZE * 0.055)
-    left = (-SIZE * 0.042, SIZE * 0.028)
-    notch = (0.0, SIZE * 0.006)
-    right = (SIZE * 0.042, SIZE * 0.028)
-    point = (local_x, local_y)
-    return point_in_triangle(point, nose, left, notch) or point_in_triangle(point, nose, notch, right)
-
-
-def point_in_triangle(p, a, b, c) -> bool:
-    def sign(p1, p2, p3):
-        return (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1])
-
-    d1 = sign(p, a, b)
-    d2 = sign(p, b, c)
-    d3 = sign(p, c, a)
-    has_neg = d1 < 0 or d2 < 0 or d3 < 0
-    has_pos = d1 > 0 or d2 > 0 or d3 > 0
-    return not (has_neg and has_pos)
+def in_cog(dx: float, dy: float, outer: float, inner: float, teeth: int) -> bool:
+    radius = math.hypot(dx, dy)
+    if radius <= inner * 0.35:
+        return False
+    angle = math.atan2(dy, dx)
+    tooth = abs(math.sin(angle * teeth)) > 0.55
+    if radius <= inner:
+        return True
+    return tooth and radius <= outer
 
 
 def blend(base, ink, amount):
@@ -81,6 +62,6 @@ def write_png(path: Path) -> None:
 
 
 if __name__ == "__main__":
-    destination = Path(__file__).resolve().parents[1] / "GameStarter" / "Resources" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
+    destination = Path(__file__).resolve().parents[1] / "Cogflow" / "Resources" / "Assets.xcassets" / "AppIcon.appiconset" / "AppIcon.png"
     write_png(destination)
     print(f"Wrote {destination} ({destination.stat().st_size} bytes)")
