@@ -9,7 +9,7 @@ env:
   MACOS_RUNNER: macos-26
   XCODE_VERSION: "26.6"
   XCODEGEN_VERSION: "2.49.1"
-  BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.eladab.pipelinestarter' }}
+  BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.eladab.cogflow' }}
   MATCH_GIT_URL: ${{ vars.MATCH_GIT_URL || 'https://github.com/eladab/ios-certificates' }}
   FASTLANE_SKIP_UPDATE_CHECK: "1"
   FASTLANE_HIDE_CHANGELOG: "1"

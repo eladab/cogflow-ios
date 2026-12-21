@@ -8,7 +8,7 @@ env:
   XCODEGEN_VERSION: "2.49.1"
   SIMULATOR_DEVICE: iPhone 17
   SIMULATOR_OS: "26.5"
-  BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.eladab.pipelinestarter' }}
+  BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.eladab.cogflow' }}
   FASTLANE_SKIP_UPDATE_CHECK: "1"
   FASTLANE_HIDE_CHANGELOG: "1"
   FASTLANE_DISABLE_ANIMATION: "1"

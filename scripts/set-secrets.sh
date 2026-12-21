@@ -12,7 +12,7 @@
 #   MATCH_GIT_TOKEN        PAT that can read and write the private certificates repo
 #
 # Optional environment:
-#   BUNDLE_ID              Default: com.eladab.pipelinestarter (stored as a variable)
+#   BUNDLE_ID              Default: com.eladab.cogflow (stored as a variable)
 #   MATCH_GIT_URL          Default: https://github.com/eladab/ios-certificates (stored as a variable)
 #
 # Usage:
@@ -137,7 +137,7 @@ if [[ -n "${repo_root}" ]]; then
   esac
 fi
 
-bundle_id="${BUNDLE_ID:-com.eladab.pipelinestarter}"
+bundle_id="${BUNDLE_ID:-com.eladab.cogflow}"
 match_url="${MATCH_GIT_URL:-https://github.com/eladab/ios-certificates}"
 
 if [[ ! "${bundle_id}" =~ ^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9-]*)+$ ]]; then

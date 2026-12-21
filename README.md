@@ -1,6 +1,6 @@
-# ios-pipeline-starter
+# Cogflow
 
-A GitHub template for a new iOS game. The sample is **Orbit**, a small full-screen SpriteKit game for iOS 17 and later: drag around a ring to catch sparks, tap to flip direction, and dodge cinders. The rules live in a Swift package with no UI, so they can be unit tested and replaced. XcodeGen generates the project, so pull requests do not carry an `xcodeproj` diff. The bundle id and the Apple team id come from xcconfig and from GitHub configuration, not from Swift source.
+Cogflow is a portrait pixel-art marble factory for iOS 17 and later. Place cogs, chains, pipes, conveyors, splitters, and sorters on an 8×12 grid, then run the machine until every bin holds its flow target. The deterministic power network and win evaluator live in a Swift package with no UI. XcodeGen generates the project, so pull requests do not carry an `xcodeproj` diff. XcodeGen generates the project, so pull requests do not carry an `xcodeproj` diff. The bundle id and the Apple team id come from xcconfig and from GitHub configuration, not from Swift source.
 
 | Workflow | When it runs | What it does |
 | --- | --- | --- |
@@ -42,13 +42,13 @@ You do not need a Mac for the GitHub-hosted builds. You do need one if you prefe
 ### 2. Create the app record in App Store Connect
 
 1. In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list), register an explicit App ID.
-   - Bundle ID: `com.eladab.pipelinestarter` (change this everywhere if you are copying the template).
+   - Bundle ID: `com.eladab.cogflow` (change this everywhere if you are copying the template).
    - Leave extra capabilities off. The app has no entitlements.
 2. In [App Store Connect](https://appstoreconnect.apple.com/apps), create a New App.
    - Platform: iOS.
    - Bundle ID: the identifier from the previous step.
-   - Name: Orbit, or whatever you will ship.
-   - SKU: any unique string, such as `orbit`.
+   - Name: Cogflow.
+   - SKU: any unique string, such as `cogflow`.
 
 The upload fails if this App Store Connect record does not exist. The `certs` lane can create the Developer portal App ID, but it does not create the App Store Connect app record.
 
@@ -87,7 +87,7 @@ export ASC_KEY_P8_PATH="$HOME/private/AuthKey_XXXXXXXXXX.p8"
 export MATCH_PASSWORD="$(openssl rand -base64 32 | tr -d '\n')"
 export MATCH_GIT_USERNAME="x-access-token" # or your GitHub username
 export MATCH_GIT_TOKEN="github_pat_..."    # token from step 4
-export BUNDLE_ID="com.eladab.pipelinestarter"
+export BUNDLE_ID="com.eladab.cogflow"
 export MATCH_GIT_URL="https://github.com/eladab/ios-certificates"
 
 # Optional: confirm the files and names without calling GitHub.
@@ -113,7 +113,7 @@ Variables the script sets (not secret):
 
 | Variable | Default |
 | --- | --- |
-| `BUNDLE_ID` | `com.eladab.pipelinestarter` |
+| `BUNDLE_ID` | `com.eladab.cogflow` |
 | `MATCH_GIT_URL` | `https://github.com/eladab/ios-certificates` |
 
 To set a secret by hand:
@@ -140,7 +140,7 @@ bundle install
 bash scripts/install-xcodegen.sh
 export PATH="$HOME/.local/bin:$PATH"
 
-export BUNDLE_ID="com.eladab.pipelinestarter"
+export BUNDLE_ID="com.eladab.cogflow"
 export MATCH_GIT_URL="https://github.com/eladab/ios-certificates"
 export APPLE_TEAM_ID="YOUR10CHAR"
 export ASC_KEY_ID="YOURKEYID"
@@ -182,10 +182,10 @@ bundle install
 bash scripts/install-xcodegen.sh
 export PATH="$HOME/.local/bin:$PATH"
 xcodegen generate
-open GameStarter.xcodeproj
+open Cogflow.xcodeproj
 ```
 
-Debug builds are ad-hoc signed so the simulator runs without a team. Orbit is the sample: a SwiftUI HUD over a full-screen `SpriteView`, plus an About sheet that shows the version, build number, and bundle id baked into that build.
+Debug builds are ad-hoc signed so the simulator runs without a team. Cogflow is the game: a SwiftUI HUD over a SpriteKit factory floor, plus an About sheet that shows the version, build number, and bundle id baked into that build.
 
 Override the simulator when it differs from the CI pin:
 
@@ -195,20 +195,20 @@ SIMULATOR_DEVICE="iPhone 17" SIMULATOR_OS="26.5" bundle exec fastlane test
 
 `scripts/check.sh` runs the checks that do not need a Mac: actionlint, shellcheck, Ruby syntax, `project.yml`, and `swift test` for `GameCore` when a Swift toolchain is installed.
 
-## Replacing the sample game
+## Game layout
 
-Orbit is intentionally small. The usual split:
+The usual split:
 
 | Piece | Replace it when you want to |
 | --- | --- |
-| [`Packages/GameCore`](Packages/GameCore) | Change rules, scoring, or the ready / playing / paused / game-over flow. `swift test --package-path Packages/GameCore` covers this without a simulator. |
-| [`GameStarter/Scene/GameScene.swift`](GameStarter/Scene/GameScene.swift) | Change drawing, particles, and touch handling. The scene calls `tick(deltaTime:)` and renders the snapshot. |
-| [`GameStarter/Features/HUDOverlay.swift`](GameStarter/Features/HUDOverlay.swift) | Change start, pause, score, and restart. |
-| [`GameStarter/AppIdentity.swift`](GameStarter/AppIdentity.swift) | Leave this. The About sheet reads the signed build's version, build number, and bundle id. |
+| [`Packages/GameCore`](Packages/GameCore) | Change the grid, power graph, levels, marble flow, or the statistical win evaluator. `swift test --package-path Packages/GameCore` covers this without a simulator. |
+| [`Cogflow/Scene/GameScene.swift`](Cogflow/Scene/GameScene.swift) | Change drawing, pixel-art sprites, and board rendering. The scene ticks `FactorySession` and draws the snapshot. |
+| [`Cogflow/Features/HUDOverlay.swift`](Cogflow/Features/HUDOverlay.swift) | Change the tray, RUN/EDIT switch, gauges, and level controls. |
+| [`Cogflow/AppIdentity.swift`](Cogflow/AppIdentity.swift) | Leave this. The About sheet reads the signed build's version, build number, and bundle id. |
 
 `GameCore` does not import SwiftUI, SpriteKit, or UIKit. Haptics are optional and default on; the About sheet can turn them off. The status bar is hidden. To lock orientation, edit the two interface-orientation lines in `project.yml` and regenerate.
 
-Renaming the Xcode target means editing `project.yml` (the `name`, target names, and scheme), the source folder names, `fastlane/Fastfile` (the scheme and the `GameStarter.xcodeproj` paths), `scripts/validate_project_yml.rb`, and the privacy-manifest path in `scripts/check.sh`.
+Renaming the Xcode target means editing `project.yml` (the `name`, target names, and scheme), the source folder names, `fastlane/Fastfile` (the scheme and the `Cogflow.xcodeproj` paths), `scripts/validate_project_yml.rb`, and the privacy-manifest path in `scripts/check.sh`.
 
 ## Security
 
@@ -224,9 +224,9 @@ Renaming the Xcode target means editing `project.yml` (the `name`, target names,
 
 ```text
 Config/                         xcconfig; bundle id and team id
-Packages/GameCore/              phase, score, and the deterministic loop
-GameStarter/                    SpriteKit scene and SwiftUI HUD
-GameStarterUITests/             launch, play, pause, restart, and About
+Packages/GameCore/              grid, power network, levels, and win evaluator
+Cogflow/                        SpriteKit scene and SwiftUI HUD
+CogflowUITests/                 launch, level, Run/Edit, Level Select, and About
 fastlane/                       lanes test, beta, and certs
 .github/workflows/ci.yml
 .github/workflows/testflight.yml

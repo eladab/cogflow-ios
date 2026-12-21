@@ -28,7 +28,7 @@ python3 -m py_compile scripts/generate-app-icon.py
 python3 - <<'PY'
 import plistlib
 from pathlib import Path
-plistlib.loads(Path("GameStarter/PrivacyInfo.xcprivacy").read_bytes())
+plistlib.loads(Path("Cogflow/PrivacyInfo.xcprivacy").read_bytes())
 print("Privacy manifest parses")
 PY
 
@@ -62,7 +62,7 @@ if [[ -n "${unpinned}" ]]; then
   exit 1
 fi
 
-if grep -R -n "com.eladab.pipelinestarter" --include '*.swift' .; then
+if grep -R -n "com.eladab.cogflow" --include '*.swift' .; then
   printf 'Swift sources must not hardcode the bundle id\n' >&2
   exit 1
 fi

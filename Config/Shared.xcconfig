@@ -1,7 +1,7 @@
 // Default identity for a fresh checkout. CI and fastlane overwrite
 // APP_BUNDLE_IDENTIFIER and DEVELOPMENT_TEAM by writing Config/Signing.xcconfig
 // (gitignored) from BUNDLE_ID and APPLE_TEAM_ID.
-APP_BUNDLE_IDENTIFIER = com.eladab.pipelinestarter
+APP_BUNDLE_IDENTIFIER = com.eladab.cogflow
 DEVELOPMENT_TEAM =
 
 MARKETING_VERSION = 0.1.0

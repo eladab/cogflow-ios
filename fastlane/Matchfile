@@ -3,7 +3,7 @@
 git_url(ENV.fetch("MATCH_GIT_URL", "https://github.com/eladab/ios-certificates"))
 storage_mode("git")
 type("appstore")
-app_identifier([ENV.fetch("BUNDLE_ID", "com.eladab.pipelinestarter")])
+app_identifier([ENV.fetch("BUNDLE_ID", "com.eladab.cogflow")])
 
 # A bare `fastlane match` stays read-only. The certs lane passes readonly: false.
 readonly(true)
