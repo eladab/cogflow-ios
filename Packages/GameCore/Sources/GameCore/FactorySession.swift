@@ -13,6 +13,7 @@ public struct FactoryHUD: Equatable, Sendable {
     public var hasJam: Bool
     public var win: WinSnapshot
     public var selectedPartID: Int?
+    public var pendingChainCog: Int?
     public var tray: [PartKind: Int]
     public var marbleCount: Int
 
@@ -24,6 +25,7 @@ public struct FactoryHUD: Equatable, Sendable {
         hasJam: Bool,
         win: WinSnapshot,
         selectedPartID: Int?,
+        pendingChainCog: Int? = nil,
         tray: [PartKind: Int],
         marbleCount: Int
     ) {
@@ -34,6 +36,7 @@ public struct FactoryHUD: Equatable, Sendable {
         self.hasJam = hasJam
         self.win = win
         self.selectedPartID = selectedPartID
+        self.pendingChainCog = pendingChainCog
         self.tray = tray
         self.marbleCount = marbleCount
     }
@@ -74,6 +77,7 @@ public struct FactorySession: Equatable, Sendable {
             hasJam: power.hasJam,
             win: evaluator.evaluate(),
             selectedPartID: selectedPartID,
+            pendingChainCog: pendingChainCog,
             tray: board.tray,
             marbleCount: sim.marbles.count
         )
@@ -166,16 +170,35 @@ public struct FactorySession: Equatable, Sendable {
         guard mode == .edit else { return false }
         guard let part = board.part(at: point) else {
             selectedPartID = nil
+            pendingChainCog = nil
             return false
         }
-        if part.kind.isCogLike, pendingChainCog != nil {
+        if part.kind.isBeltLinkable, pendingChainCog != nil {
             return finishChain(on: part.id)
         }
         selectedPartID = part.id
-        if part.isFixture { return true }
-        let rotated = board.rotate(id: part.id)
-        power = PowerNetwork.solve(board)
+        return true
+    }
+
+    @discardableResult
+    public mutating func rotateSelected() -> Bool {
+        guard mode == .edit, let id = selectedPartID else { return false }
+        let rotated = board.rotate(id: id)
+        if rotated {
+            power = PowerNetwork.solve(board)
+        }
         return rotated
+    }
+
+    @discardableResult
+    public mutating func movePart(id: Int, to origin: GridPoint) -> Bool {
+        guard mode == .edit else { return false }
+        let moved = board.move(id: id, to: origin)
+        if moved {
+            selectedPartID = id
+            power = PowerNetwork.solve(board)
+        }
+        return moved
     }
 
     public mutating func selectPart(id: Int?) {
@@ -201,7 +224,7 @@ public struct FactorySession: Equatable, Sendable {
 
     @discardableResult
     public mutating func tapCogForChain(at point: GridPoint) -> Bool {
-        guard mode == .edit, let part = board.part(at: point), part.kind.isCogLike else { return false }
+        guard mode == .edit, let part = board.part(at: point), part.kind.isBeltLinkable else { return false }
         if let first = pendingChainCog {
             return finishChain(on: part.id) && first != part.id
         }

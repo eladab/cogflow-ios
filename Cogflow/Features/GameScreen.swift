@@ -8,37 +8,38 @@ struct GameScreen: View {
     @State private var showingAbout = false
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                GamePalette.background.ignoresSafeArea()
-                if let scene {
-                    SpriteView(scene: scene, preferredFramesPerSecond: 60)
-                        .accessibilityHidden(true)
-                        .gesture(boardGesture(in: proxy.size))
-                }
-                HUDOverlay(
-                    model: model,
-                    onAbout: { showingAbout = true }
-                )
-                if model.showingLevelSelect {
-                    LevelSelectView(
-                        progress: model.progress,
-                        onPick: { model.enterLevel($0) },
-                        onClose: { model.closeLevelSelect() }
+        ZStack {
+            GamePalette.background.ignoresSafeArea()
+            GeometryReader { proxy in
+                ZStack {
+                    if let scene {
+                        SpriteView(scene: scene, preferredFramesPerSecond: 60)
+                            .accessibilityHidden(true)
+                            .gesture(boardGesture(in: proxy.size))
+                    }
+                    HUDOverlay(
+                        model: model,
+                        onAbout: { showingAbout = true }
                     )
-                    .accessibilityIdentifier("level-select-sheet")
+                    if model.showingLevelSelect {
+                        LevelSelectView(
+                            progress: model.progress,
+                            onPick: { model.enterLevel($0) },
+                            onClose: { model.closeLevelSelect() }
+                        )
+                        .accessibilityIdentifier("level-select-sheet")
+                    }
+                    if model.showingWin {
+                        winModal
+                    }
                 }
-                if model.showingWin {
-                    winModal
+                .coordinateSpace(name: "game")
+                .onAppear { adopt(size: proxy.size) }
+                .onChange(of: proxy.size) { _, newSize in
+                    adopt(size: newSize)
                 }
-            }
-            .coordinateSpace(name: "game")
-            .onAppear { adopt(size: proxy.size) }
-            .onChange(of: proxy.size) { _, newSize in
-                adopt(size: newSize)
             }
         }
-        .ignoresSafeArea()
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .preferredColorScheme(.dark)
@@ -73,20 +74,16 @@ struct GameScreen: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("game"))
             .onChanged { value in
                 guard !model.showingLevelSelect, model.mode == .edit else { return }
-                if let kind = model.selectedTray {
-                    model.beginDrag(kind, at: value.location)
-                    model.updateDrag(to: value.location)
+                let cell = scene?.cell(atViewPoint: value.startLocation)
+                if model.dragPoint == nil {
+                    model.pointerDown(at: value.startLocation, cell: cell)
                 }
+                model.pointerMoved(to: value.location)
             }
             .onEnded { value in
                 guard !model.showingLevelSelect else { return }
-                let scenePoint = CGPoint(x: value.location.x, y: size.height - value.location.y)
-                let cell = scene?.cell(atViewPoint: scenePoint)
-                if model.dragKind != nil {
-                    model.endDrag(at: value.location, cell: cell)
-                } else if let cell, hypot(value.translation.width, value.translation.height) < 8 {
-                    model.tapBoard(at: cell)
-                }
+                let cell = scene?.cell(atViewPoint: value.location)
+                model.pointerUp(at: value.location, cell: cell, translation: value.translation)
             }
     }
 
@@ -99,5 +96,6 @@ struct GameScreen: View {
         } else {
             scene = GameScene(model: model, size: size)
         }
+        _ = size
     }
 }

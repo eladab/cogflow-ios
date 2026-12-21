@@ -50,6 +50,8 @@ public struct LevelDefinition: Equatable, Sendable, Identifiable {
     public var holdDuration: Double
     public var solutionPlaces: [SolutionPlace]
     public var solutionChains: [SolutionChain]
+    public var tutorialHint: String
+    public var hintOrigins: [GridPoint]
 
     public init(
         id: Int,
@@ -63,6 +65,8 @@ public struct LevelDefinition: Equatable, Sendable, Identifiable {
         minimumWindow: Int = 10,
         minimumThroughput: Double = 1.0,
         holdDuration: Double = 4.0,
+        tutorialHint: String = "",
+        hintOrigins: [GridPoint] = [],
         solutionPlaces: [SolutionPlace] = [],
         solutionChains: [SolutionChain] = []
     ) {
@@ -79,6 +83,8 @@ public struct LevelDefinition: Equatable, Sendable, Identifiable {
         self.holdDuration = holdDuration
         self.solutionPlaces = solutionPlaces
         self.solutionChains = solutionChains
+        self.tutorialHint = tutorialHint.isEmpty ? blurb : tutorialHint
+        self.hintOrigins = hintOrigins
     }
 
     public func makeBoard() -> Board {
@@ -139,6 +145,8 @@ public enum LevelCatalog {
         binTargets: [
             BinTargetSpec(binIndex: 0, title: "Pour", metric: .flowShare(min: 0.82, max: 1.0))
         ],
+        tutorialHint: "Place a chute under the hopper, tap it to aim, pipe into the bin, then RUN.",
+        hintOrigins: [GridPoint(2, 1), GridPoint(5, 10)],
         solutionPlaces: [
             SolutionPlace(.chute, 2, 1, facing: .east),
             SolutionPlace(.pipeStraight, 3, 1, facing: .east),
@@ -181,6 +189,8 @@ public enum LevelCatalog {
         binTargets: [
             BinTargetSpec(binIndex: 0, title: "Cast", metric: .flowShare(min: 0.8, max: 1.0))
         ],
+        tutorialHint: "Mesh cogs from the motor, set a belt beside a spinning cog, then RUN.",
+        hintOrigins: [GridPoint(1, 8), GridPoint(1, 6)],
         solutionPlaces: [
             SolutionPlace(.pipeStraight, 1, 1),
             SolutionPlace(.pipeStraight, 1, 2),
@@ -224,6 +234,8 @@ public enum LevelCatalog {
         binTargets: [
             BinTargetSpec(binIndex: 0, title: "Far Bin", metric: .flowShare(min: 0.8, max: 1.0))
         ],
+        tutorialHint: "Select Chain, tap the near cog, then tap the far cog or belt to link power.",
+        hintOrigins: [GridPoint(1, 7), GridPoint(5, 7)],
         solutionPlaces: [
             SolutionPlace(.pipeStraight, 5, 1),
             SolutionPlace(.pipeStraight, 5, 2),
@@ -278,6 +290,8 @@ public enum LevelCatalog {
             BinTargetSpec(binIndex: 0, title: "Blue 90%", metric: .colorAccuracy(.blue, min: 0.9)),
             BinTargetSpec(binIndex: 1, title: "Red 90%", metric: .colorAccuracy(.red, min: 0.9))
         ],
+        tutorialHint: "Place the sorter in the stream. Red and blue leave opposite sides — tap to flip.",
+        hintOrigins: [GridPoint(3, 3)],
         solutionPlaces: splitPath(kind: .colorSorter, split: .even, facing: .east)
     )
 
@@ -310,6 +324,8 @@ public enum LevelCatalog {
             BinTargetSpec(binIndex: 0, title: "Left 50%", metric: .flowShare(min: 0.36, max: 0.64)),
             BinTargetSpec(binIndex: 1, title: "Right 50%", metric: .flowShare(min: 0.36, max: 0.64))
         ],
+        tutorialHint: "Add an extra mesh to reverse the belt, then split around the walls.",
+        hintOrigins: [GridPoint(6, 8), GridPoint(3, 6)],
         solutionPlaces: [
             SolutionPlace(.pipeStraight, 5, 1),
             SolutionPlace(.pipeStraight, 5, 2),
@@ -364,6 +380,8 @@ public enum LevelCatalog {
             BinTargetSpec(binIndex: 0, title: "Blue 90%", metric: .colorAccuracy(.blue, min: 0.88)),
             BinTargetSpec(binIndex: 1, title: "Red 90%", metric: .colorAccuracy(.red, min: 0.88))
         ],
+        tutorialHint: "Chain the drive, sort the colors, and hold both bins in the green.",
+        hintOrigins: [GridPoint(0, 8), GridPoint(3, 6)],
         solutionPlaces: [
             SolutionPlace(.pipeStraight, 1, 1),
             SolutionPlace(.pipeStraight, 1, 2),
@@ -430,6 +448,10 @@ public enum LevelCatalog {
                 BinTargetSpec(binIndex: 0, title: left.2, metric: .flowShare(min: left.0, max: left.1)),
                 BinTargetSpec(binIndex: 1, title: right.2, metric: .flowShare(min: right.0, max: right.1))
             ],
+            tutorialHint: id == 5
+                ? "Tap the splitter until the ratio reads 70/30, then RUN."
+                : "Drop a splitter in the falling stream so both bins fill evenly.",
+            hintOrigins: [GridPoint(3, 3)],
             solutionPlaces: splitPath(kind: .splitter, split: split, facing: .south)
         )
     }

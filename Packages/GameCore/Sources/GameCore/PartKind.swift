@@ -31,6 +31,11 @@ public enum PartKind: String, CaseIterable, Equatable, Sendable, Codable {
         }
     }
 
+    /// Motors, cogs, and conveyors can be linked with a chain/belt.
+    public var isBeltLinkable: Bool {
+        isCogLike || isConveyor
+    }
+
     public var isConveyor: Bool {
         self == .conveyor2 || self == .conveyor3
     }
@@ -94,6 +99,37 @@ public enum PartKind: String, CaseIterable, Equatable, Sendable, Codable {
         case .hopper: return "Hopper"
         case .bin: return "Bin"
         case .wall: return "Wall"
+        }
+    }
+
+    /// Compact first-run copy for the tray. Keep to one readable line.
+    public var usageHint: String {
+        switch self {
+        case .motor: return "Motor: power source — mesh a cog beside it or chain it to a cog or belt"
+        case .smallCog: return "Small Cog: place beside a motor or powered cog to mesh and spin"
+        case .largeCog: return "Large Cog: 2×2 gear that halves RPM — mesh it like a small cog"
+        case .chain: return "Chain: tap two motors, cogs, or belts to link power"
+        case .conveyor2: return "Belt 2: needs a spinning cog beside it or a chain, then carries marbles"
+        case .conveyor3: return "Belt 3: needs a spinning cog beside it or a chain, then carries marbles"
+        case .chute: return "Chute: catches marbles and slides them left/right — tap placed part to rotate"
+        case .pipeStraight: return "Pipe: carries marbles straight — tap placed part to rotate"
+        case .pipeCorner: return "Elbow: turns the marble stream — tap placed part to rotate"
+        case .splitter: return "Splitter: divides the stream — tap placed part to cycle 50/50, 70/30, 30/70"
+        case .splitterWide: return "Wide Split: two-cell splitter — tap placed part to cycle the ratio"
+        case .colorSorter: return "Sorter: sends red one way and blue the other — tap to flip"
+        case .hopper: return "Hopper: drops marbles when you tap RUN"
+        case .bin: return "Bin: catch marbles here to fill the floor goal"
+        case .wall: return "Wall: blocks marbles"
+        }
+    }
+
+    public var defaultFacing: Facing {
+        switch self {
+        case .chute: return .east
+        case .pipeStraight: return .south
+        case .pipeCorner: return .east
+        case .colorSorter: return .east
+        default: return .south
         }
     }
 }

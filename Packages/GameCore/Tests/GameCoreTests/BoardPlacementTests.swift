@@ -84,4 +84,29 @@ final class BoardPlacementTests: XCTestCase {
         XCTAssertFalse(bad.isValid)
         XCTAssertTrue(bad.inBounds)
     }
+
+    func testMoveKeepsTrayCountAndRejectsOverlap() {
+        var board = Board(
+            fixtures: [FixtureSpec(kind: .wall, origin: GridPoint(4, 4))],
+            tray: [TrayItem(.smallCog, 1), TrayItem(.conveyor2, 1)]
+        )
+        let cog = try! board.place(.smallCog, origin: GridPoint(1, 1)).get()
+        XCTAssertEqual(board.remaining(.smallCog), 0)
+        XCTAssertTrue(board.move(id: cog.id, to: GridPoint(2, 2)))
+        XCTAssertEqual(board.part(id: cog.id)?.origin, GridPoint(2, 2))
+        XCTAssertEqual(board.remaining(.smallCog), 0)
+        XCTAssertFalse(board.move(id: cog.id, to: GridPoint(4, 4)))
+        XCTAssertEqual(board.part(id: cog.id)?.origin, GridPoint(2, 2))
+    }
+
+    func testChainCanLinkACogToAConveyor() {
+        var board = Board(
+            fixtures: [FixtureSpec(kind: .motor, origin: GridPoint(0, 2))],
+            tray: [TrayItem(.smallCog, 1), TrayItem(.conveyor2, 1), TrayItem(.chain, 1)]
+        )
+        let cog = try! board.place(.smallCog, origin: GridPoint(1, 2)).get()
+        let belt = try! board.place(.conveyor2, origin: GridPoint(4, 2)).get()
+        XCTAssertTrue(board.canChain(cog.id, belt.id))
+        XCTAssertNotNil(try? board.addChain(cog.id, belt.id).get())
+    }
 }

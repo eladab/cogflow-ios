@@ -168,6 +168,15 @@ public struct MarbleSim: Equatable, Sendable {
     }
 
     private mutating func step(_ marble: inout Marble, dt: Double, board: Board, power: PowerState) {
+        let travel = hypot(marble.vx, marble.vy) * dt + Self.gravity * dt * dt
+        let slices = max(1, min(8, Int(ceil(travel / 0.16))))
+        let slice = dt / Double(slices)
+        for _ in 0..<slices {
+            stepSlice(&marble, dt: slice, board: board, power: power)
+        }
+    }
+
+    private mutating func stepSlice(_ marble: inout Marble, dt: Double, board: Board, power: PowerState) {
         if let guide = guidePart(for: marble, board: board) {
             applyGuide(&marble, part: guide, dt: dt, board: board, power: power)
             marble.guided = true
@@ -185,19 +194,29 @@ public struct MarbleSim: Equatable, Sendable {
     }
 
     private func guidePart(for marble: Marble, board: Board) -> PlacedPart? {
-        let cell = GridPoint(Int(floor(marble.x)), Int(floor(marble.y)))
-        if let part = board.part(at: cell), part.kind.isGuide || part.kind == .bin {
-            return part
-        }
-        // Generous mouth: a marble just above a guide is pulled in.
-        let below = GridPoint(cell.x, cell.y + 1)
-        if marble.y - Double(cell.y) > 0.72, let part = board.part(at: below), part.kind.isGuide {
-            let cx = Double(below.x) + 0.5
-            if abs(marble.x - cx) < 0.62 {
-                return part
+        var best: PlacedPart?
+        var bestScore = Double.greatestFiniteMagnitude
+        for part in board.parts where part.kind.isGuide || part.kind == .bin {
+            guard hitsGuide(marble, part: part) else { continue }
+            let cx = part.center.x
+            let cy = part.center.y
+            let score = hypot(marble.x - cx, marble.y - cy)
+            if score < bestScore {
+                bestScore = score
+                best = part
             }
         }
-        return nil
+        return best
+    }
+
+    private func hitsGuide(_ marble: Marble, part: PlacedPart) -> Bool {
+        let size = part.kind.size
+        let left = Double(part.origin.x) - 0.18
+        let right = Double(part.origin.x + size.width) + 0.18
+        let mouth = part.kind.isConveyor ? 0.55 : 0.38
+        let top = Double(part.origin.y) - mouth
+        let bottom = Double(part.origin.y + max(size.height, 1)) + 0.12
+        return marble.x >= left && marble.x <= right && marble.y >= top && marble.y <= bottom
     }
 
     private mutating func applyGuide(_ marble: inout Marble, part: PlacedPart, dt: Double, board: Board, power: PowerState) {
@@ -287,16 +306,20 @@ public struct MarbleSim: Equatable, Sendable {
     private func followChute(_ marble: inout Marble, part: PlacedPart, dt: Double) {
         let cx = Double(part.origin.x) + 0.5
         let cy = Double(part.origin.y) + 0.5
-        let dir = Double(part.facing == .west ? -1 : (part.facing == .east ? 1 : (part.facing == .north ? 0 : 0)))
         if part.facing == .east || part.facing == .west {
-            marble.vx = dir * 4.2
-            marble.vy = 2.6
+            let dir = part.facing == .west ? -1.0 : 1.0
+            marble.y += (cy + 0.08 - marble.y) * min(1, 14 * dt)
+            marble.vx = dir * 5.0
+            marble.vy = 0.35
             marble.x += marble.vx * dt
             marble.y += marble.vy * dt
-            marble.y = min(marble.y, cy + 0.42)
+        } else if part.facing == .north {
+            marble.x += (cx - marble.x) * min(1, 12 * dt)
+            marble.vy = -3.6
+            marble.y += marble.vy * dt
         } else {
-            marble.x = cx
-            marble.vy = 4.2
+            marble.x += (cx - marble.x) * min(1, 12 * dt)
+            marble.vy = 4.4
             marble.y += marble.vy * dt
         }
     }
@@ -315,15 +338,15 @@ public struct MarbleSim: Equatable, Sendable {
             splitCounters[part.id] = counter + 1
         }
         let dir = marble.splitLeft ? -1.0 : 1.0
-        marble.vx = dir * 4.6
-        marble.vy = 0.6
+        marble.vx = dir * 5.0
+        marble.vy = 0.45
         marble.x += marble.vx * dt
-        marble.y = cy + 0.15
-        let leftEdge = Double(part.origin.x) - 0.08
-        let rightEdge = Double(part.origin.x + size.width) + 0.08
-        if marble.splitLeft && marble.x < Double(part.origin.x) + 0.22 {
+        marble.y = cy + 0.12
+        let leftEdge = Double(part.origin.x) - 0.22
+        let rightEdge = Double(part.origin.x + size.width) + 0.22
+        if marble.splitLeft && marble.x < Double(part.origin.x) + 0.28 {
             marble.x = leftEdge
-        } else if !marble.splitLeft && marble.x > Double(part.origin.x + size.width) - 0.22 {
+        } else if !marble.splitLeft && marble.x > Double(part.origin.x + size.width) - 0.28 {
             marble.x = rightEdge
         }
     }
@@ -342,38 +365,40 @@ public struct MarbleSim: Equatable, Sendable {
         case .silver: goEast = redGoesEast
         }
         let dir = goEast ? 1.0 : -1.0
-        marble.vx = dir * 4.6
-        marble.vy = 0.6
+        marble.vx = dir * 5.0
+        marble.vy = 0.45
         marble.x += marble.vx * dt
-        marble.y = cy + 0.15
+        marble.y = cy + 0.12
         if goEast && marble.x > Double(part.origin.x) + 0.78 {
-            marble.x = Double(part.origin.x) + 1.08
+            marble.x = Double(part.origin.x) + 1.18
         } else if !goEast && marble.x < Double(part.origin.x) + 0.22 {
-            marble.x = Double(part.origin.x) - 0.08
+            marble.x = Double(part.origin.x) - 0.18
         }
     }
 
     private func followConveyor(_ marble: inout Marble, part: PlacedPart, dt: Double, power: PowerState) {
         let drive = power.conveyor(for: part.id)
-        let beltY = Double(part.origin.y) + 0.42
+        let beltY = Double(part.origin.y) + 0.38
+        let leftBound = Double(part.origin.x) - 0.05
+        let rightBound = Double(part.origin.x + part.kind.size.width) + 0.05
         if let drive, drive.powered, !drive.jammed {
-            let speed = 3.4 * max(0.35, drive.rpm / 60.0)
+            let speed = 3.8 * max(0.4, drive.rpm / 60.0)
             marble.vx = Double(drive.direction) * speed
             marble.x += marble.vx * dt
         } else {
-            marble.vx *= 0.8
+            marble.vx *= 0.82
             marble.x += marble.vx * dt
         }
-        let left = Double(part.origin.x) + 0.5
-        let right = Double(part.origin.x + part.kind.size.width) - 0.5
+        let left = Double(part.origin.x) + 0.35
+        let right = Double(part.origin.x + part.kind.size.width) - 0.35
         let leavingLeft = (drive?.direction ?? 0) < 0 && marble.x <= left
         let leavingRight = (drive?.direction ?? 0) > 0 && marble.x >= right
-        if leavingLeft || leavingRight || marble.x < Double(part.origin.x) || marble.x > Double(part.origin.x + part.kind.size.width) {
-            marble.y = Double(part.origin.y) + 1.08
-            marble.vy = 3.6
+        if leavingLeft || leavingRight || marble.x < leftBound || marble.x > rightBound {
+            marble.y = Double(part.origin.y) + 1.05
+            marble.vy = 3.2
             return
         }
-        marble.y += (beltY - marble.y) * min(1, 12 * dt)
+        marble.y += (beltY - marble.y) * min(1, 16 * dt)
         marble.vy = 0
     }
 
@@ -437,8 +462,8 @@ public struct MarbleSim: Equatable, Sendable {
         for point in candidates {
             guard let part = board.part(at: point), part.kind.isGuide else { continue }
             let cx = Double(point.x) + 0.5
-            if abs(marble.x - cx) < 0.7 && marble.y <= Double(point.y) + 0.2 {
-                marble.x += (cx - marble.x) * 0.18
+            if abs(marble.x - cx) < 0.85 && marble.y <= Double(point.y) + 0.45 {
+                marble.x += (cx - marble.x) * 0.32
                 break
             }
         }
@@ -448,7 +473,7 @@ public struct MarbleSim: Equatable, Sendable {
         for bin in bins {
             let cx = Double(bin.part.origin.x) + 0.5
             let cy = Double(bin.part.origin.y) + 0.5
-            if abs(marble.x - cx) <= 0.62 && abs(marble.y - cy) <= 0.62 {
+            if abs(marble.x - cx) <= 0.72 && abs(marble.y - cy) <= 0.72 {
                 return bin
             }
         }

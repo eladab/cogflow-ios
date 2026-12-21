@@ -22,9 +22,15 @@ final class GameModel {
     var dragKind: PartKind?
     var dragPoint: CGPoint?
     var chainMode: Bool
+    var movingPartID: Int?
+    var grabOffset: GridPoint
+    var showsDragPreview: Bool
 
     private let defaults: UserDefaults
     private var celebratedLevel: Int?
+    private var pointerStart: CGPoint?
+    private var pointerStartCell: GridPoint?
+    private var dragArmed = false
 
     init(defaults: UserDefaults = .standard) {
         let first = LevelCatalog.level(id: 1) ?? LevelCatalog.firstPour
@@ -38,6 +44,9 @@ final class GameModel {
         dragKind = nil
         dragPoint = nil
         chainMode = false
+        movingPartID = nil
+        grabOffset = GridPoint(0, 0)
+        showsDragPreview = false
         self.defaults = defaults
     }
 
@@ -46,9 +55,41 @@ final class GameModel {
     var marbles: [Marble] { simulation.session.marbles }
     var power: PowerState { simulation.session.power }
     var mode: MachineMode { simulation.session.mode }
+    var pendingChainID: Int? { simulation.session.pendingChainCog }
+    var selectedPart: PlacedPart? {
+        guard let id = hud.selectedPartID else { return nil }
+        return board.part(id: id)
+    }
+
+    var selectedPartCanRotate: Bool {
+        selectedPart?.kind.canRotate == true && selectedPart?.isFixture == false
+    }
+
+    var trayHint: String {
+        if chainMode || selectedTray == .chain {
+            if pendingChainID != nil {
+                return "Chain: tap a highlighted motor, cog, or belt to finish the link"
+            }
+            return PartKind.chain.usageHint
+        }
+        if let kind = selectedTray {
+            return kind.usageHint
+        }
+        if let part = selectedPart {
+            if part.kind.canRotate {
+                return "\(part.kind.displayName) selected — Rotate, drag to move, or Remove"
+            }
+            if part.isFixture {
+                return "\(part.kind.displayName): fixture — mesh or chain from here"
+            }
+            return "\(part.kind.displayName) selected — drag to move or Remove"
+        }
+        return "Pick a part, place it on the grid, then tap RUN to pour marbles"
+    }
 
     func openLevelSelect() {
         showingLevelSelect = true
+        cancelPointer()
         if mode == .running {
             stopMachine()
         }
@@ -65,13 +106,14 @@ final class GameModel {
         showingWin = false
         celebratedLevel = nil
         selectedTray = nil
-        dragKind = nil
         chainMode = false
+        cancelPointer()
         publish()
     }
 
     func toggleRun() {
         simulation.session.toggleRun()
+        cancelPointer()
         if simulation.session.mode == .running {
             Haptics.switchOn()
         }
@@ -94,16 +136,93 @@ final class GameModel {
         celebratedLevel = nil
         selectedTray = nil
         chainMode = false
+        cancelPointer()
         publish()
     }
 
     func selectTray(_ kind: PartKind) {
         selectedTray = kind
         chainMode = kind == .chain
+        movingPartID = nil
+        simulation.session.selectPart(id: nil)
         if chainMode {
             simulation.session.beginChain()
         }
         publish()
+    }
+
+    func pointerDown(at point: CGPoint, cell: GridPoint?) {
+        pointerStart = point
+        pointerStartCell = cell
+        dragArmed = false
+        dragPoint = point
+        movingPartID = nil
+        dragKind = nil
+
+        guard mode == .edit, !showingLevelSelect else { return }
+        if chainMode || selectedTray == .chain {
+            return
+        }
+        if let cell, let part = board.part(at: cell), !part.isFixture {
+            movingPartID = part.id
+            grabOffset = GridPoint(cell.x - part.origin.x, cell.y - part.origin.y)
+            dragKind = part.kind
+            simulation.session.selectPart(id: part.id)
+            publish()
+            return
+        }
+        if let kind = selectedTray, kind != .chain {
+            dragKind = kind
+        }
+    }
+
+    func pointerMoved(to point: CGPoint) {
+        dragPoint = point
+        guard let start = pointerStart else { return }
+        if hypot(point.x - start.x, point.y - start.y) >= 8 {
+            dragArmed = true
+            showsDragPreview = dragKind != nil && dragKind != .chain
+        }
+    }
+
+    func pointerUp(at point: CGPoint, cell: GridPoint?, translation: CGSize) {
+        defer { cancelPointer(keepSelection: true) }
+        guard mode == .edit, !showingLevelSelect else { return }
+
+        let travel = hypot(translation.width, translation.height)
+        if chainMode || selectedTray == .chain {
+            if travel < 8, let cell {
+                tapBoard(at: cell)
+            }
+            return
+        }
+
+        if let id = movingPartID {
+            if travel >= 8, dragArmed, let cell {
+                let origin = GridPoint(cell.x - grabOffset.x, cell.y - grabOffset.y)
+                if simulation.session.movePart(id: id, to: origin) {
+                    Haptics.snap()
+                }
+                publish()
+            } else if let startCell = pointerStartCell {
+                tapBoard(at: startCell)
+            }
+            return
+        }
+
+        if let kind = dragKind, kind != .chain, let cell, travel >= 8 || pointerStartCell != nil {
+            if travel < 8 {
+                tapBoard(at: cell)
+            } else {
+                place(kind, at: cell)
+            }
+            return
+        }
+
+        if travel < 8, let cell {
+            tapBoard(at: cell)
+        }
+        _ = point
     }
 
     func beginDrag(_ kind: PartKind, at point: CGPoint) {
@@ -118,24 +237,12 @@ final class GameModel {
     }
 
     func endDrag(at point: CGPoint, cell: GridPoint?) {
-        defer {
-            dragKind = nil
-            dragPoint = nil
-        }
-        guard let kind = dragKind else { return }
-        if kind == .chain {
-            chainMode = true
-            return
-        }
-        guard let cell else { return }
-        place(kind, at: cell)
-        _ = point
+        pointerUp(at: point, cell: cell, translation: .zero)
     }
 
     @discardableResult
     func place(_ kind: PartKind, at cell: GridPoint) -> Bool {
-        let facing: Facing = (kind == .pipeStraight || kind == .chute) ? .south : .east
-        let placed = simulation.session.place(kind, origin: cell, facing: facing)
+        let placed = simulation.session.place(kind, origin: cell, facing: kind.defaultFacing)
         if placed {
             Haptics.snap()
         }
@@ -154,7 +261,7 @@ final class GameModel {
             publish()
             return
         }
-        if let kind = selectedTray, kind != .chain, board.part(at: cell) == nil {
+        if board.part(at: cell) == nil, let kind = selectedTray, kind != .chain {
             place(kind, at: cell)
             return
         }
@@ -163,6 +270,13 @@ final class GameModel {
         _ = simulation.session.tapPart(at: cell)
         let after = board.part(at: cell)
         if after?.facing != before || after?.split != split {
+            Haptics.rotate()
+        }
+        publish()
+    }
+
+    func rotateSelected() {
+        if simulation.session.rotateSelected() {
             Haptics.rotate()
         }
         publish()
@@ -198,6 +312,20 @@ final class GameModel {
     func nextLevel() {
         let next = min(8, simulation.session.level.id + 1)
         enterLevel(next)
+    }
+
+    private func cancelPointer(keepSelection: Bool = false) {
+        dragKind = nil
+        dragPoint = nil
+        movingPartID = nil
+        pointerStart = nil
+        pointerStartCell = nil
+        dragArmed = false
+        showsDragPreview = false
+        grabOffset = GridPoint(0, 0)
+        if !keepSelection {
+            // Selection lives on the session; tray choice stays until the player changes it.
+        }
     }
 
     private func publish() {

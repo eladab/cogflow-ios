@@ -183,25 +183,36 @@ public enum PowerNetwork {
     private static func conveyorDrive(_ conveyor: PlacedPart, board: Board, spins: [Int: CogSpin]) -> ConveyorPower {
         var votes: [(direction: Int, rpm: Double)] = []
         var sawJam = false
+        var seenDrivers: Set<Int> = []
+
+        func consider(driver: PlacedPart, beltDirection: Int) {
+            guard seenDrivers.insert(driver.id).inserted else { return }
+            guard let spin = spins[driver.id], spin.direction != 0 else { return }
+            if spin.jammed {
+                sawJam = true
+                return
+            }
+            votes.append((beltDirection, spin.rpm))
+        }
 
         for cell in conveyor.occupiedCells {
-            let above = cell.offset(0, -1)
-            let below = cell.offset(0, 1)
-            for (neighbor, aboveSide) in [(above, true), (below, false)] {
+            let neighbors: [(GridPoint, Int)] = [
+                (cell.offset(0, -1), -1), // cog above reverses relative to clockwise motor
+                (cell.offset(0, 1), 1),
+                (cell.offset(-1, 0), 1),
+                (cell.offset(1, 0), -1)
+            ]
+            for (neighbor, sign) in neighbors {
                 guard let part = board.part(at: neighbor), part.kind.isCogLike else { continue }
-                guard let spin = spins[part.id], spin.direction != 0 else { continue }
-                if spin.jammed {
-                    sawJam = true
-                    continue
-                }
-                let belt: Int
-                if aboveSide {
-                    belt = -spin.direction
-                } else {
-                    belt = spin.direction
-                }
-                votes.append((belt, spin.rpm))
+                consider(driver: part, beltDirection: sign * (spins[part.id]?.direction ?? 0))
             }
+        }
+
+        for link in board.chains where link.cogA == conveyor.id || link.cogB == conveyor.id {
+            let otherID = link.cogA == conveyor.id ? link.cogB : link.cogA
+            guard let other = board.part(id: otherID), other.kind.isCogLike else { continue }
+            let direction = spins[other.id]?.direction ?? 0
+            consider(driver: other, beltDirection: direction)
         }
 
         if sawJam && votes.isEmpty {

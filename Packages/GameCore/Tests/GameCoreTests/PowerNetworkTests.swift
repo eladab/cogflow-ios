@@ -138,4 +138,57 @@ final class PowerNetworkTests: XCTestCase {
         let state = PowerNetwork.solve(board)
         XCTAssertEqual(state.conveyor(for: belt.id)?.powered, false)
     }
+
+    func testAdjacentCogMeshesAndSpinsFromMotor() {
+        var board = Board(
+            fixtures: [FixtureSpec(kind: .motor, origin: GridPoint(1, 9))],
+            tray: [TrayItem(.smallCog, 1)]
+        )
+        let motor = board.parts[0]
+        let cog = try! board.place(.smallCog, origin: GridPoint(1, 8)).get()
+        XCTAssertTrue(board.meshes(motor, cog))
+        let state = PowerNetwork.solve(board)
+        XCTAssertEqual(state.spin(for: cog.id)?.rpm ?? 0, 60, accuracy: 0.001)
+        XCTAssertEqual(state.spin(for: cog.id)?.direction, -1)
+        XCTAssertFalse(state.hasJam)
+    }
+
+    func testConveyorTakesPowerFromCogOnTheLeft() {
+        var board = Board(
+            fixtures: [FixtureSpec(kind: .motor, origin: GridPoint(0, 3))],
+            tray: [TrayItem(.smallCog, 1), TrayItem(.conveyor2, 1)]
+        )
+        _ = board.place(.smallCog, origin: GridPoint(1, 3))
+        let belt = try! board.place(.conveyor2, origin: GridPoint(2, 3)).get()
+        let state = PowerNetwork.solve(board)
+        XCTAssertEqual(state.conveyor(for: belt.id)?.powered, true)
+        XCTAssertNotEqual(state.conveyor(for: belt.id)?.direction, 0)
+    }
+
+    func testChainTransfersPowerFromCogToConveyor() {
+        var board = Board(
+            fixtures: [FixtureSpec(kind: .motor, origin: GridPoint(0, 4))],
+            tray: [TrayItem(.smallCog, 1), TrayItem(.conveyor3, 1), TrayItem(.chain, 1)]
+        )
+        let cog = try! board.place(.smallCog, origin: GridPoint(1, 4)).get()
+        let belt = try! board.place(.conveyor3, origin: GridPoint(4, 2)).get()
+        XCTAssertTrue(board.canChain(cog.id, belt.id))
+        _ = board.addChain(cog.id, belt.id)
+        let state = PowerNetwork.solve(board)
+        XCTAssertGreaterThan(state.spin(for: cog.id)?.rpm ?? 0, 0)
+        XCTAssertEqual(state.conveyor(for: belt.id)?.powered, true)
+        XCTAssertEqual(state.conveyor(for: belt.id)?.direction, state.spin(for: cog.id)?.direction)
+        XCTAssertFalse(state.hasJam)
+    }
+
+    func testChainDriveSolutionPowersTheFarBelt() {
+        var session = FactorySession(level: LevelCatalog.chainDrive, seed: 4)
+        XCTAssertTrue(session.applySolution(), session.lastSolutionError)
+        let belt = session.board.parts.first { $0.kind.isConveyor }
+        XCTAssertNotNil(belt)
+        XCTAssertEqual(session.power.conveyor(for: belt!.id)?.powered, true)
+        XCTAssertFalse(session.power.hasJam)
+        let spinning = session.power.spins.values.filter { $0.rpm > 0 }
+        XCTAssertGreaterThanOrEqual(spinning.count, 3)
+    }
 }

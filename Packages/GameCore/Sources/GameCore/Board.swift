@@ -72,13 +72,17 @@ public struct Board: Equatable, Sendable {
     }
 
     public func canPlace(_ kind: PartKind, origin: GridPoint) -> Bool {
+        canPlace(kind, origin: origin, ignoring: nil)
+    }
+
+    public func canPlace(_ kind: PartKind, origin: GridPoint, ignoring ignoredID: Int?) -> Bool {
         guard kind != .chain, !kind.isFixture else { return false }
         guard cellsFit(kind, origin: origin) else { return false }
         let taken = occupancy
         let size = kind.size
         for dy in 0..<size.height {
             for dx in 0..<size.width {
-                if taken[GridPoint(origin.x + dx, origin.y + dy)] != nil {
+                if let occupant = taken[GridPoint(origin.x + dx, origin.y + dy)], occupant != ignoredID {
                     return false
                 }
             }
@@ -86,9 +90,15 @@ public struct Board: Equatable, Sendable {
         return true
     }
 
-    public func placementPreview(_ kind: PartKind, origin: GridPoint) -> PlacementPreview {
+    public func canMove(id: Int, to origin: GridPoint) -> Bool {
+        guard let part = part(id: id), !part.isFixture, part.kind != .chain else { return false }
+        return canPlace(part.kind, origin: origin, ignoring: id)
+    }
+
+    public func placementPreview(_ kind: PartKind, origin: GridPoint, ignoring ignoredID: Int? = nil) -> PlacementPreview {
         let inBounds = cellsFit(kind, origin: origin)
-        let valid = canPlace(kind, origin: origin) && remaining(kind) > 0
+        let remainingOK = ignoredID != nil || remaining(kind) > 0
+        let valid = canPlace(kind, origin: origin, ignoring: ignoredID) && remainingOK
         var cells: [GridPoint] = []
         if kind != .chain {
             let size = kind.size
@@ -136,6 +146,15 @@ public struct Board: Equatable, Sendable {
     }
 
     @discardableResult
+    public mutating func move(id: Int, to origin: GridPoint) -> Bool {
+        guard canMove(id: id, to: origin) else { return false }
+        guard let index = parts.firstIndex(where: { $0.id == id }) else { return false }
+        parts[index].origin = origin
+        dropInvalidChains()
+        return true
+    }
+
+    @discardableResult
     public mutating func remove(id: Int) -> Bool {
         guard let index = parts.firstIndex(where: { $0.id == id }) else { return false }
         guard !parts[index].isFixture else { return false }
@@ -150,12 +169,21 @@ public struct Board: Equatable, Sendable {
 
     public func canChain(_ a: Int, _ b: Int) -> Bool {
         guard a != b, let left = part(id: a), let right = part(id: b) else { return false }
-        guard left.kind.isCogLike, right.kind.isCogLike else { return false }
+        guard left.kind.isBeltLinkable, right.kind.isBeltLinkable else { return false }
+        guard left.kind.isCogLike || right.kind.isCogLike else { return false }
         if chains.contains(ChainLink(a, b)) { return false }
         let dx = left.center.x - right.center.x
         let dy = left.center.y - right.center.y
         let distance = (dx * dx + dy * dy).squareRoot()
         return distance >= 1.4 && distance <= 6.2
+    }
+
+    public func beltLinkableParts() -> [PlacedPart] {
+        parts.filter { $0.kind.isBeltLinkable }
+    }
+
+    public func validChainTargets(from id: Int) -> [PlacedPart] {
+        beltLinkableParts().filter { canChain(id, $0.id) }
     }
 
     @discardableResult
@@ -204,6 +232,38 @@ public struct Board: Equatable, Sendable {
             }
         }
         return false
+    }
+
+    public func conveyorTouchesCog(_ conveyor: PlacedPart, _ cog: PlacedPart) -> Bool {
+        guard conveyor.kind.isConveyor, cog.kind.isCogLike else { return false }
+        let cogCells = Set(cog.occupiedCells)
+        for cell in conveyor.occupiedCells {
+            for (dx, dy) in GridPoint.cardinal {
+                if cogCells.contains(cell.offset(dx, dy)) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private mutating func dropInvalidChains() {
+        let kept = chains.filter { canChainIgnoringExisting($0.cogA, $0.cogB) }
+        let removed = chains.count - kept.count
+        if removed > 0 {
+            tray[.chain, default: 0] += removed
+            chains = kept
+        }
+    }
+
+    private func canChainIgnoringExisting(_ a: Int, _ b: Int) -> Bool {
+        guard a != b, let left = part(id: a), let right = part(id: b) else { return false }
+        guard left.kind.isBeltLinkable, right.kind.isBeltLinkable else { return false }
+        guard left.kind.isCogLike || right.kind.isCogLike else { return false }
+        let dx = left.center.x - right.center.x
+        let dy = left.center.y - right.center.y
+        let distance = (dx * dx + dy * dy).squareRoot()
+        return distance >= 1.4 && distance <= 6.2
     }
 
     @discardableResult

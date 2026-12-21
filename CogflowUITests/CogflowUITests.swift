@@ -39,6 +39,34 @@ final class CogflowUITests: XCTestCase {
         XCTAssertTrue(element("run-edit-switch").waitForExistence(timeout: 5))
     }
 
+    func testHUDControlsStayHittable() {
+        enterFirstLevel()
+        for identifier in ["title-label", "level-select-button", "about-button", "run-edit-switch", "part-tray", "reset-button"] {
+            let control = element(identifier)
+            XCTAssertTrue(control.waitForExistence(timeout: 5), identifier)
+            XCTAssertTrue(control.isHittable, "\(identifier) should sit inside the safe area")
+        }
+    }
+
+    func testSelectingTrayShowsPartHintAndTutorial() {
+        enterFirstLevel()
+        XCTAssertTrue(element("tutorial-hint").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("objective-banner").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("part-hint").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("mode-label").waitForExistence(timeout: 5))
+        XCTAssertEqual(element("mode-label").label, "BUILD")
+
+        let chute = element("tray-chute")
+        XCTAssertTrue(chute.waitForExistence(timeout: 5))
+        chute.tap()
+        let hint = element("part-hint")
+        XCTAssertTrue(hint.waitForExistence(timeout: 3))
+        XCTAssertTrue(hint.label.localizedCaseInsensitiveContains("Chute"), hint.label)
+
+        XCTAssertTrue(element("rotate-button").waitForExistence(timeout: 3))
+        XCTAssertTrue(element("remove-button").waitForExistence(timeout: 3))
+    }
+
     func testAboutShowsBuildInfo() {
         enterFirstLevel()
         let about = element("about-button")

@@ -7,12 +7,15 @@ final class GameScene: SKScene {
     private let boardNode = SKNode()
     private let marbleNode = SKNode()
     private let previewNode = SKSpriteNode()
+    private let hintNode = SKNode()
     private var partNodes: [Int: SKSpriteNode] = [:]
     private var marbleNodes: [Int: SKSpriteNode] = [:]
     private var chainNodes: [SKSpriteNode] = []
     private var lastTime: TimeInterval?
+    private var visualTime: TimeInterval = 0
     private var beltFrame = 0
     private var beltTimer: Double = 0
+    private var layout = BoardLayout.fit(viewWidth: 390, viewHeight: 844)
     private var cell: CGFloat = 28
     private var origin: CGPoint = .zero
 
@@ -37,8 +40,10 @@ final class GameScene: SKScene {
             marbleNode.zPosition = 20
             addChild(marbleNode)
             previewNode.zPosition = 30
-            previewNode.alpha = 0.7
+            previewNode.alpha = 0.85
             addChild(previewNode)
+            hintNode.zPosition = 6
+            addChild(hintNode)
         }
         layoutBoard()
         rebuildBoard()
@@ -57,6 +62,7 @@ final class GameScene: SKScene {
             raw = 0
         }
         lastTime = currentTime
+        visualTime += raw
         model.tick(deltaTime: raw)
         beltTimer += raw
         if beltTimer > 0.12 {
@@ -66,31 +72,20 @@ final class GameScene: SKScene {
         syncParts()
         syncMarbles()
         syncPreview()
+        syncHints()
+        syncChainHighlights()
     }
 
     func cell(atViewPoint point: CGPoint) -> GridPoint? {
-        let localX = point.x - origin.x
-        let localY = point.y - origin.y
-        let col = Int(floor(localX / cell))
-        let rowFromBottom = Int(floor(localY / cell))
-        let row = Grid.rows - 1 - rowFromBottom
-        let grid = GridPoint(col, row)
-        return Grid.contains(grid) ? grid : nil
+        layout.cell(atViewX: Double(point.x), y: Double(point.y)).map { GridPoint($0.x, $0.y) }
     }
 
     private func layoutBoard() {
-        let topReserve: CGFloat = 168
-        let bottomReserve: CGFloat = 210
-        let availableHeight = max(120, size.height - topReserve - bottomReserve)
-        let availableWidth = max(120, size.width - 24)
-        cell = floor(min(availableWidth / CGFloat(Grid.columns), availableHeight / CGFloat(Grid.rows)))
-        let boardWidth = cell * CGFloat(Grid.columns)
-        let boardHeight = cell * CGFloat(Grid.rows)
-        origin = CGPoint(
-            x: (size.width - boardWidth) / 2,
-            y: bottomReserve + (availableHeight - boardHeight) / 2
-        )
+        layout = BoardLayout.fit(viewWidth: Double(size.width), viewHeight: Double(size.height))
+        cell = CGFloat(layout.cell)
+        origin = CGPoint(x: layout.originX, y: layout.originY)
         boardNode.position = origin
+        hintNode.position = origin
     }
 
     private func rebuildBoard() {
@@ -153,19 +148,27 @@ final class GameScene: SKScene {
         node.position = center(of: part)
         node.texture = texture(for: part)
         node.zRotation = 0
-        if part.kind.isCogLike, let spin = model.power.spin(for: part.id), spin.rpm > 0 {
-            let turns = CGFloat(model.simulation.session.sim.elapsed * spin.rpm / 60.0)
+        node.alpha = (model.movingPartID == part.id && model.dragPoint != nil) ? 0.35 : 1
+        if part.kind.isCogLike, let spin = model.power.spin(for: part.id), spin.rpm > 0, !spin.jammed {
+            let turns = CGFloat(visualTime * spin.rpm / 60.0)
             node.zRotation = turns * .pi * 2 * CGFloat(spin.direction) * -1
-        }
-        if model.hud.selectedPartID == part.id {
-            node.color = GamePalette.brassLight
-            node.colorBlendFactor = 0.25
-        } else {
+            node.color = GamePalette.ledGreen
+            node.colorBlendFactor = 0.22
+        } else if part.kind.isCogLike {
             node.colorBlendFactor = 0
         }
+        if model.hud.selectedPartID == part.id || model.pendingChainID == part.id {
+            node.color = GamePalette.brassLight
+            node.colorBlendFactor = 0.35
+        }
         if part.kind == .motor {
-            node.color = model.power.hasJam ? GamePalette.ledRed : (model.mode == .running ? GamePalette.ledGreen : GamePalette.steel)
-            node.colorBlendFactor = 0.15
+            let spinning = (model.power.spin(for: part.id)?.rpm ?? 0) > 0 && model.power.hasJam == false
+            node.color = model.power.hasJam ? GamePalette.ledRed : (spinning ? GamePalette.ledGreen : GamePalette.steel)
+            node.colorBlendFactor = 0.28
+        }
+        if part.kind.isConveyor, model.power.conveyor(for: part.id)?.powered == true {
+            node.color = GamePalette.ledGreen
+            node.colorBlendFactor = 0.18
         }
     }
 
@@ -174,8 +177,12 @@ final class GameScene: SKScene {
         case .motor: return PixelArt.motor()
         case .smallCog: return PixelArt.cog(large: false)
         case .largeCog: return PixelArt.cog(large: true)
-        case .conveyor2: return PixelArt.conveyor(length: 2, frame: beltFrame)
-        case .conveyor3: return PixelArt.conveyor(length: 3, frame: beltFrame)
+        case .conveyor2:
+            let powered = model.power.conveyor(for: part.id)?.powered == true
+            return PixelArt.conveyor(length: 2, frame: powered ? beltFrame : 0)
+        case .conveyor3:
+            let powered = model.power.conveyor(for: part.id)?.powered == true
+            return PixelArt.conveyor(length: 3, frame: powered ? beltFrame : 0)
         case .chute: return PixelArt.chute(part.facing)
         case .pipeStraight:
             return PixelArt.pipe(horizontal: part.facing == .east || part.facing == .west)
@@ -209,43 +216,88 @@ final class GameScene: SKScene {
     }
 
     private func syncPreview() {
-        guard model.mode == .edit, let kind = model.dragKind ?? model.selectedTray, kind != .chain, let point = model.dragPoint else {
+        guard model.mode == .edit, model.showsDragPreview, let point = model.dragPoint, model.dragKind != nil else {
             previewNode.isHidden = true
             return
         }
-        guard let grid = cell(atViewPoint: point) else {
+        guard let hover = cell(atViewPoint: point) else {
             previewNode.isHidden = true
             return
         }
-        let preview = model.board.placementPreview(kind, origin: grid)
+
+        let kind: PartKind
+        let originCell: GridPoint
+        let ignoring: Int?
+        if let movingID = model.movingPartID, let part = model.board.part(id: movingID) {
+            kind = part.kind
+            originCell = GridPoint(hover.x - model.grabOffset.x, hover.y - model.grabOffset.y)
+            ignoring = movingID
+        } else if let dragKind = model.dragKind, dragKind != .chain {
+            kind = dragKind
+            originCell = hover
+            ignoring = nil
+        } else {
+            previewNode.isHidden = true
+            return
+        }
+
+        let preview = model.board.placementPreview(kind, origin: originCell, ignoring: ignoring)
         previewNode.isHidden = false
-        previewNode.texture = texture(for: PlacedPart(id: 0, kind: kind, origin: grid, facing: .south))
+        let facing = model.board.part(id: ignoring ?? -1)?.facing ?? kind.defaultFacing
+        previewNode.texture = texture(for: PlacedPart(id: 0, kind: kind, origin: originCell, facing: facing))
         let size = kind.size
         previewNode.size = CGSize(width: cell * CGFloat(max(size.width, 1)), height: cell * CGFloat(max(size.height, 1)))
         previewNode.position = CGPoint(
-            x: origin.x + (CGFloat(grid.x) + CGFloat(max(size.width, 1)) / 2) * cell,
-            y: origin.y + (CGFloat(Grid.rows) - CGFloat(grid.y) - CGFloat(max(size.height, 1)) / 2) * cell
+            x: origin.x + (CGFloat(originCell.x) + CGFloat(max(size.width, 1)) / 2) * cell,
+            y: origin.y + (CGFloat(Grid.rows) - CGFloat(originCell.y) - CGFloat(max(size.height, 1)) / 2) * cell
         )
         previewNode.color = preview.isValid ? GamePalette.ledGreen : GamePalette.ledRed
         previewNode.colorBlendFactor = 0.45
+        previewNode.alpha = 0.9
+    }
+
+    private func syncHints() {
+        hintNode.removeAllChildren()
+        guard model.mode == .edit else { return }
+        let placedPlayerParts = model.board.parts.contains { !$0.isFixture }
+        guard !placedPlayerParts else { return }
+        for origin in model.level.hintOrigins {
+            let pulse = 0.35 + 0.25 * sin(visualTime * 4)
+            let marker = SKSpriteNode(color: GamePalette.brassLight, size: CGSize(width: cell * 0.86, height: cell * 0.86))
+            marker.alpha = pulse
+            marker.position = center(of: origin)
+            marker.zPosition = 6
+            hintNode.addChild(marker)
+        }
+    }
+
+    private func syncChainHighlights() {
+        guard model.chainMode || model.selectedTray == .chain else { return }
+        let targets: [PlacedPart]
+        if let pending = model.pendingChainID {
+            targets = model.board.validChainTargets(from: pending)
+        } else {
+            targets = model.board.beltLinkableParts()
+        }
+        for part in targets {
+            guard let node = partNodes[part.id] else { continue }
+            node.color = GamePalette.ledGreen
+            node.colorBlendFactor = 0.4
+        }
     }
 
     private func center(of point: GridPoint) -> CGPoint {
-        CGPoint(x: (CGFloat(point.x) + 0.5) * cell, y: (CGFloat(Grid.rows - 1 - point.y) + 0.5) * cell)
+        let mapped = layout.center(of: point)
+        return CGPoint(x: mapped.x - layout.originX, y: mapped.y - layout.originY)
     }
 
     private func center(of part: PlacedPart) -> CGPoint {
-        let size = part.kind.size
-        return CGPoint(
-            x: (CGFloat(part.origin.x) + CGFloat(size.width) / 2) * cell,
-            y: (CGFloat(Grid.rows) - CGFloat(part.origin.y) - CGFloat(size.height) / 2) * cell
-        )
+        let mapped = layout.center(of: part)
+        return CGPoint(x: mapped.x - layout.originX, y: mapped.y - layout.originY)
     }
 
     private func scenePoint(x: Double, y: Double) -> CGPoint {
-        CGPoint(
-            x: origin.x + CGFloat(x) * cell,
-            y: origin.y + (CGFloat(Grid.rows) - CGFloat(y)) * cell
-        )
+        let mapped = layout.scenePoint(gridX: x, gridY: y)
+        return CGPoint(x: mapped.x, y: mapped.y)
     }
 }
