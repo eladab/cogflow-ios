@@ -9,6 +9,8 @@ final class LevelCatalogTests: XCTestCase {
 
         for level in LevelCatalog.all {
             XCTAssertFalse(level.blurb.isEmpty, level.name)
+            XCTAssertFalse(level.tutorialHint.isEmpty, level.name)
+            XCTAssertFalse(level.hintOrigins.isEmpty, level.name)
             XCTAssertFalse(level.fixtures.isEmpty, level.name)
             XCTAssertFalse(level.hoppers.isEmpty, level.name)
             XCTAssertFalse(level.binTargets.isEmpty, level.name)

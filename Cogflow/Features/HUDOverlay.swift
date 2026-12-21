@@ -8,7 +8,9 @@ struct HUDOverlay: View {
     var body: some View {
         VStack(spacing: 8) {
             topBar
+            objectiveBanner
             gauges
+            tutorialBanner
             Spacer(minLength: 0)
                 .allowsHitTesting(false)
             if model.hud.hasJam {
@@ -18,12 +20,14 @@ struct HUDOverlay: View {
                     .accessibilityIdentifier("jam-label")
             }
             holdBar
+            partHint
+            selectionActions
             controls
             tray
         }
         .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
         .foregroundStyle(GamePalette.creamUI)
     }
 
@@ -38,11 +42,43 @@ struct HUDOverlay: View {
                     .accessibilityIdentifier("level-name-label")
             }
             Spacer()
+            Text(model.mode == .running ? "RUNNING" : "BUILD")
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background((model.mode == .running ? GamePalette.greenUI : GamePalette.brassUI).opacity(0.9), in: Capsule())
+                .foregroundStyle(.black)
+                .accessibilityIdentifier("mode-label")
             Button("Levels") { model.openLevelSelect() }
                 .accessibilityIdentifier("level-select-button")
             Button("About", action: onAbout)
                 .accessibilityIdentifier("about-button")
         }
+    }
+
+    private var objectiveBanner: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(goalLine)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .accessibilityIdentifier("objective-banner")
+            Text(model.mode == .running
+                 ? "Marbles are live — watch the bins fill, then hold the green band."
+                 : "BUILD: place parts. Marbles wait until you tap RUN.")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(GamePalette.creamUI.opacity(0.8))
+                .accessibilityIdentifier("mode-help")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var goalLine: String {
+        let titles = model.hud.win.gauges.map(\.title).joined(separator: " · ")
+        let delivered = model.hud.win.delivered
+        let lost = model.hud.win.lost
+        if titles.isEmpty {
+            return model.level.blurb
+        }
+        return "Goal: \(titles)   in \(delivered)  lost \(lost)"
     }
 
     private var gauges: some View {
@@ -74,6 +110,17 @@ struct HUDOverlay: View {
         .accessibilityIdentifier("bin-gauges")
     }
 
+    private var tutorialBanner: some View {
+        Text(model.level.tutorialHint)
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityIdentifier("tutorial-hint")
+    }
+
     private var holdBar: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(model.hud.win.won ? "Steady" : "Hold steady")
@@ -89,6 +136,35 @@ struct HUDOverlay: View {
             .frame(height: 8)
         }
         .accessibilityIdentifier("hold-bar")
+    }
+
+    private var partHint: some View {
+        Text(model.trayHint)
+            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("part-hint")
+    }
+
+    private var selectionActions: some View {
+        HStack(spacing: 10) {
+            Button("Rotate") { model.rotateSelected() }
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background(model.selectedPartCanRotate ? GamePalette.brassUI : Color.white.opacity(0.08), in: Capsule())
+                .foregroundStyle(model.selectedPartCanRotate ? .black : GamePalette.creamUI.opacity(0.45))
+                .disabled(!model.selectedPartCanRotate || model.mode != .edit)
+                .accessibilityIdentifier("rotate-button")
+
+            Button("Remove") { model.removeSelected() }
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background(.white.opacity(0.1), in: Capsule())
+                .disabled(model.selectedPart?.isFixture != false || model.mode != .edit)
+                .accessibilityIdentifier("remove-button")
+        }
     }
 
     private var controls: some View {
@@ -117,12 +193,6 @@ struct HUDOverlay: View {
                 .frame(width: 72, height: 48)
                 .background(.white.opacity(0.1), in: Capsule())
                 .accessibilityIdentifier("reset-button")
-
-            Button("Remove") { model.removeSelected() }
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .frame(width: 76, height: 48)
-                .background(.white.opacity(0.1), in: Capsule())
-                .accessibilityIdentifier("remove-button")
         }
     }
 
